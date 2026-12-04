@@ -109,3 +109,11 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
 .swatch-edit .x { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; padding: 0; line-height: 14px; font-size: 11px; border-radius: 50%; display: none; }
 .swatch-edit:hover .x { display: block; }
 .paint-preview { height: 14px; border-radius: 4px; border: 1px solid var(--line); }
+
+.modal-backdrop { position: fixed; inset: 0; background: rgba(20, 18, 15, .55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+.modal { background: var(--panel); border-radius: 10px; width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.modal-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pdf-frame { flex: 1; width: 100%; border: 0; background: #525659; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.pad { padding: 16px; }
+@media (max-width: 800px) { .modal-backdrop { padding: 0; } .modal { height: 100%; border-radius: 0; } }

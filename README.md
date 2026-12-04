@@ -60,6 +60,7 @@ npm run build
   - a table of distances from that line to each strip's back corner.
 
   To use it, stand the strips on the bottom outline while gluing, or measure from a straight edge.
+- **PDF previews**: *Template PDF…* and *Guide PDF…* open the generated PDF in a preview window. You can switch paper size there (A4, A3 or Letter), see the page count, then download. Pages that would be blank are left out. Paper orientation is chosen to print the fewest sheets, with the paper's long side along the design's long side when the counts tie. The guide prints only its full-size outlines as tiles; its instructions and table go on the cover page.
 - **Save / Open** the project as JSON. The app also autosaves in the browser.
 
 ## Code layout

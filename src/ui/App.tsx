@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
 import { validate } from '../core/validate';
 import { buildTemplate } from '../export/template';
-import { buildAlignmentGuide } from '../export/alignment';
+import { buildAlignmentGuide, guideCover } from '../export/alignment';
+import { PdfPreview } from './PdfPreview';
 import { downloadBlob, templateToSvg } from '../export/svg';
-import { buildTiledPdf, planTiles, type PaperSize } from '../export/pdfTiled';
+import { buildTiledPdf, type PaperSize } from '../export/pdfTiled';
 import { parseDesign, serializeDesign } from '../export/project';
 import { ParamsPanel } from './ParamsPanel';
 import { Model3D } from './Model3D';
@@ -24,6 +25,7 @@ export function App() {
 
   const [kerfLines, setKerfLines] = useState(false);
   const [paper, setPaper] = useState<PaperSize>('a4');
+  const [preview, setPreview] = useState<'template' | 'guide' | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
@@ -34,28 +36,30 @@ export function App() {
     () => (view === 'guide' ? buildAlignmentGuide(design, plan, assembly, { fills: true }) : null),
     [view, design, plan, assembly],
   );
-  const pages = useMemo(() => {
-    const g = planTiles(screenTemplate.view.w, screenTemplate.view.h, { paper, margin: 10, overlap: 10 });
-    return g.cols * g.rows + 1;
-  }, [screenTemplate, paper]);
 
   const exportSvg = () => {
     const t = buildTemplate(design, plan, { fills: false, kerfLines });
     downloadBlob(new Blob([templateToSvg(t, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-template.svg');
   };
-  const exportPdf = () => {
-    const t = buildTemplate(design, plan, { fills: false, kerfLines });
-    const doc = buildTiledPdf(t, { paper, margin: 10, overlap: 10 }, 'Strip art cutting template');
-    downloadBlob(doc.output('blob'), `strip-template-${paper}.pdf`);
-  };
-  const exportGuide = (format: 'pdf' | 'svg') => {
+  const buildTemplatePdf = useCallback(
+    (p: PaperSize) =>
+      buildTiledPdf(buildTemplate(design, plan, { fills: false, kerfLines }), { paper: p, margin: 10, overlap: 10 }, 'Strip art cutting template'),
+    [design, plan, kerfLines],
+  );
+  const buildGuidePdf = useCallback(
+    (p: PaperSize) =>
+      buildTiledPdf(
+        buildAlignmentGuide(design, plan, assembly, { fills: false, compact: true }),
+        { paper: p, margin: 10, overlap: 10 },
+        'Strip alignment guide',
+        guideCover(design, plan, assembly),
+      ),
+    [design, plan, assembly],
+  );
+  const closePreview = useCallback(() => setPreview(null), []);
+  const exportGuideSvg = () => {
     const g = buildAlignmentGuide(design, plan, assembly, { fills: false });
-    if (format === 'svg') {
-      downloadBlob(new Blob([templateToSvg(g, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-alignment-guide.svg');
-    } else {
-      const doc = buildTiledPdf(g, { paper, margin: 10, overlap: 10 }, 'Strip alignment guide');
-      downloadBlob(doc.output('blob'), `strip-alignment-guide-${paper}.pdf`);
-    }
+    downloadBlob(new Blob([templateToSvg(g, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-alignment-guide.svg');
   };
   const saveProject = () =>
     downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), 'strip-art.json');
@@ -87,18 +91,13 @@ export function App() {
         <button onClick={exportSvg} title="True-scale SVG for laser / CNC / large-format printing">
           Export SVG
         </button>
-        <select value={paper} onChange={(e) => setPaper(e.target.value as PaperSize)} title="Paper size for tiled PDF">
-          <option value="a4">A4</option>
-          <option value="a3">A3</option>
-          <option value="letter">Letter</option>
-        </select>
-        <button onClick={exportPdf} title="1:1 template tiled across printer pages">
-          Export PDF ({pages} pages)
+        <button onClick={() => setPreview('template')} title="Preview the 1:1 cutting template tiled across printer pages">
+          Template PDF…
         </button>
-        <button onClick={() => exportGuide('pdf')} title="1:1 outlines of each strip's ends plus offsets, for lining strips up while gluing">
-          Guide PDF
+        <button onClick={() => setPreview('guide')} title="Preview the glue guide: 1:1 outlines of each strip's ends plus offsets">
+          Guide PDF…
         </button>
-        <button onClick={() => exportGuide('svg')} title="Alignment guide as a true-scale SVG">
+        <button onClick={exportGuideSvg} title="Alignment guide as a true-scale SVG">
           Guide SVG
         </button>
         <button onClick={saveProject}>Save</button>
@@ -138,6 +137,16 @@ export function App() {
           />
         )}
       </main>
+      {preview && (
+        <PdfPreview
+          title={preview === 'template' ? 'Cutting template' : 'Glue guide'}
+          build={preview === 'template' ? buildTemplatePdf : buildGuidePdf}
+          filename={(p) => (preview === 'template' ? `strip-template-${p}.pdf` : `strip-alignment-guide-${p}.pdf`)}
+          paper={paper}
+          onPaper={setPaper}
+          onClose={closePreview}
+        />
+      )}
     </div>
   );
 }

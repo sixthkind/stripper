@@ -2,6 +2,7 @@ import type { Assembly } from '../core/assembly';
 import type { CutPlan, Design } from '../core/types';
 import { paintAt } from '../core/paint';
 import type { Prim, PrimClass, TemplateDrawing } from './template';
+import type { CoverContent } from './pdfTiled';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -33,6 +34,29 @@ export function endOffsets(asm: Assembly): { datum: number; ends: [EndOffsets, E
   return { datum, ends };
 }
 
+/** Text and offset table for the guide PDF's cover page. */
+export function guideCover(d: Design, plan: CutPlan, asm: Assembly): CoverContent {
+  const unit = d.units === 'in' ? 25.4 : 1;
+  const f = (mm: number) => (mm / unit).toFixed(d.units === 'in' ? 3 : 1);
+  const t = plan.layout.thickness;
+  const { ends } = endOffsets(asm);
+  return {
+    testSquare: 50,
+    map: true,
+    lines: [
+      `Depth alignment: ${ALIGN_LABEL[d.alignment]}. ${asm.strips.length} strips × ${f(t)} ${d.units}${plan.layout.gap > 0 ? ` with ${f(plan.layout.gap)} ${d.units} gaps` : ''}.`,
+      'The outlines show the true size of each strip\u2019s end seen from above, with the FRONT towards you.',
+      'BOTTOM END: tape it to the bench and stand each strip on its outline while gluing. TOP END: check from above, or fix it to a board on top as a second guide.',
+      'Or butt a straight edge against the heavy line and measure to each strip\u2019s back corner using the table below.',
+    ],
+    table: {
+      title: `Distance from the straight edge to each strip's back corner (${d.units})`,
+      headers: ['Strip', 'Bottom', 'Top'],
+      rows: ends.map(([b, tp], i) => [String(i + 1), f(b.back), f(tp.back)]),
+    },
+  };
+}
+
 /**
  * A 1:1 glue-up guide: true-size outlines of every strip's bottom and top end in assembly
  * order, a straight-edge datum, a depth ruler and a table of offsets. Stand the strips on
@@ -42,7 +66,7 @@ export function buildAlignmentGuide(
   d: Design,
   plan: CutPlan,
   asm: Assembly,
-  opts: { fills: boolean },
+  opts: { fills: boolean; /** Outlines only: no title, notes or table (they go on the PDF cover). */ compact?: boolean },
 ): TemplateDrawing {
   const prims: Prim[] = [];
   const W = plan.layout.finishedWidth;
@@ -60,6 +84,7 @@ export function buildAlignmentGuide(
     prims.push({ k: 'poly', cls, pts: pts.map(([x, y]) => [r2(x), r2(y)] as [number, number]) });
 
   let y = 0;
+  if (!opts.compact) {
   text(0, y, 7, `Strip alignment guide (${ALIGN_LABEL[d.alignment]})`, 'start', 'label');
   y += 8;
   text(0, y, 4, `${n} strips × ${f(t)} ${d.units}${plan.layout.gap > 0 ? `, ${f(plan.layout.gap)} ${d.units} gaps` : ''}. Print at 100% and check the 50 mm bar. Outlines show the true size of each strip's end as seen from above, with the FRONT towards you.`);
@@ -74,13 +99,24 @@ export function buildAlignmentGuide(
   line([[0, y - 1.5], [0, y + 1.5]]);
   line([[50, y - 1.5], [50, y + 1.5]]);
   text(52, y + 1.4, 4, '50 mm');
+  } else {
+    y = -8; // first datum line lands at y = 0
+  }
 
+  const sections: { y: number; h: number }[] = [];
   const footprint = (endIdx: 0 | 1, title: string) => {
-    y += 14;
-    text(0, y, 5.5, title, 'start', 'label');
-    y += 4;
-    text(-3, y + 4, 3.5, 'BACK', 'end');
-    const top = y + 6; // datum line
+    let top: number; // datum line
+    if (opts.compact) {
+      // Tight band: title sits on the datum line so each band is only ~depth + 12 mm tall.
+      top = y + 8;
+      text(0, top - 1.5, 4.5, title, 'start', 'label');
+    } else {
+      y += 14;
+      text(0, y, 5.5, title, 'start', 'label');
+      y += 4;
+      text(-3, y + 4, 3.5, 'BACK', 'end');
+      top = y + 6;
+    }
     const yOf = (off: number) => top + off;
 
     // Straight-edge datum (heavy line) with a small overhang either side.
@@ -119,12 +155,23 @@ export function buildAlignmentGuide(
       const cy = (y0 + y1) / 2;
       text((s.x0 + s.x1) / 2, cy + size * 0.35, size, String(i + 1), 'middle', 'label');
     });
-    y = yOf(depth) + 5;
+    y = yOf(depth) + (opts.compact ? 4 : 5);
     text(W / 2, y, 3.5, 'FRONT (towards you)', 'middle');
+    sections.push({ y: top - 6, h: y + 2 - (top - 6) });
   };
 
   footprint(0, 'BOTTOM END: stand strips here');
   footprint(1, 'TOP END: check from above');
+
+  if (opts.compact) {
+    return {
+      prims,
+      width: W,
+      height: depth,
+      view: { x: -22, y: -8, w: W + 12 + 22 + 4, h: y + 2 + 8 },
+      sections,
+    };
+  }
 
   // Offset table.
   y += 12;

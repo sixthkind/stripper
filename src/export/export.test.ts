@@ -4,7 +4,7 @@ import { defaultDesign } from '../core/defaults';
 import { buildCutPlan } from '../core/cuts';
 import { buildTemplate } from './template';
 import { templateToSvg } from './svg';
-import { buildTiledPdf, planTiles } from './pdfTiled';
+import { buildTiledPdf, layoutTiles, planTiles } from './pdfTiled';
 import { parseDesign, serializeDesign } from './project';
 
 // Set EXPORT_DIR to write sample files for manual inspection.
@@ -33,8 +33,8 @@ describe('exports', () => {
 
   it('builds a multi-page PDF', () => {
     const doc = buildTiledPdf(t, { paper: 'a4', margin: 10, overlap: 10 }, 'Test');
-    const g = planTiles(t.view.w, t.view.h, { paper: 'a4', margin: 10, overlap: 10 });
-    expect(doc.getNumberOfPages()).toBe(g.cols * g.rows + 1);
+    const g = layoutTiles(t, { paper: 'a4', margin: 10, overlap: 10 });
+    expect(doc.getNumberOfPages()).toBe(g.tiles.length + 1);
     if (OUT) writeFileSync(`${OUT}/template.pdf`, Buffer.from(doc.output('arraybuffer')));
   });
 
@@ -44,7 +44,7 @@ describe('exports', () => {
     const a3 = planTiles(t.view.w, t.view.h, { ...o, paper: 'a3' });
     expect(a3.cols * a3.rows).toBeLessThan(a4.cols * a4.rows);
     const doc = buildTiledPdf(t, { ...o, paper: 'a3' }, 'Test');
-    expect(doc.getNumberOfPages()).toBe(a3.cols * a3.rows + 1);
+    expect(doc.getNumberOfPages()).toBe(layoutTiles(t, { ...o, paper: 'a3' }).tiles.length + 1);
     const sz = doc.internal.pageSize;
     expect(Math.round(Math.min(sz.getWidth(), sz.getHeight()))).toBe(297);
     expect(Math.round(Math.max(sz.getWidth(), sz.getHeight()))).toBe(420);

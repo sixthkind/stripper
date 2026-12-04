@@ -22,6 +22,11 @@ export interface TemplateDrawing {
   height: number;
   /** Drawing extents incl. annotations (mm). */
   view: { x: number; y: number; w: number; h: number };
+  /**
+   * Horizontal bands that may be tiled independently when printing (e.g. the two ends of the
+   * glue guide). Each band can start on a fresh row of pages if that saves paper.
+   */
+  sections?: { y: number; h: number }[];
 }
 
 export interface TemplateOptions {

@@ -41,20 +41,10 @@ export interface TileGrid {
   printH: number;
 }
 
-/** Choose the orientation that needs the fewest pages and compute the tile grid. */
+/** Full tile grid (blank tiles included) for the orientation needing the fewest pages. */
 export function planTiles(width: number, height: number, o: TileOptions): TileGrid {
-  const [a, b] = PAPER[o.paper];
-  const grid = (pageW: number, pageH: number, orientation: 'portrait' | 'landscape'): TileGrid => {
-    const printW = pageW - 2 * o.margin;
-    const printH = pageH - 2 * o.margin;
-    const stepX = printW - o.overlap;
-    const stepY = printH - o.overlap;
-    const cols = Math.max(1, Math.ceil((width - o.overlap) / stepX));
-    const rows = Math.max(1, Math.ceil((height - o.overlap) / stepY));
-    return { orientation, pageW, pageH, cols, rows, stepX, stepY, printW, printH };
-  };
-  const p = grid(a, b, 'portrait');
-  const l = grid(b, a, 'landscape');
+  const p = gridFor(o, width, height, 'portrait');
+  const l = gridFor(o, width, height, 'landscape');
   return l.cols * l.rows < p.cols * p.rows ? l : p;
 }
 
@@ -117,114 +107,262 @@ function cropMarks(doc: jsPDF, x: number, y: number, w: number, h: number): void
   }
 }
 
+export interface CoverContent {
+  /** Extra paragraphs under the standard printing instructions. */
+  lines?: string[];
+  /** A table printed on the cover (continues onto further cover pages if long). */
+  table?: { title: string; headers: string[]; rows: string[][] };
+  /** Side of the scale-check square, mm (default 100). */
+  testSquare?: number;
+  /** Draw an overview map of the pages (default true). */
+  map?: boolean;
+}
+
+function gridFor(o: TileOptions, width: number, height: number, orientation: 'portrait' | 'landscape'): TileGrid {
+  const [a, b] = PAPER[o.paper];
+  const [pageW, pageH] = orientation === 'portrait' ? [a, b] : [b, a];
+  const printW = pageW - 2 * o.margin;
+  const printH = pageH - 2 * o.margin;
+  const stepX = printW - o.overlap;
+  const stepY = printH - o.overlap;
+  const cols = Math.max(1, Math.ceil((width - o.overlap) / stepX));
+  const rows = Math.max(1, Math.ceil((height - o.overlap) / stepY));
+  return { orientation, pageW, pageH, cols, rows, stepX, stepY, printW, printH };
+}
+
+/** One printed page: the drawing-space rectangle it shows. */
+export interface Tile {
+  tx: number;
+  ty: number;
+  /** Printable height actually used (shorter when a section ends mid-page). */
+  h: number;
+  r: number;
+  c: number;
+  rows: number;
+  cols: number;
+  /** Section index when the drawing is tiled band by band. */
+  band: number;
+}
+
+export interface TileLayout {
+  orientation: 'portrait' | 'landscape';
+  pageW: number;
+  pageH: number;
+  printW: number;
+  printH: number;
+  /** Non-blank pages, in print order. */
+  tiles: Tile[];
+  /** Number of independently tiled bands (1 = whole drawing). */
+  bands: number;
+  /** Pages in the full grid(s), including blank ones that are left out. */
+  gridTotal: number;
+}
+
 /**
- * Build a 1:1 template split across printer pages. Page 1 is an assembly map with a
- * 100 mm test square; each following page is one tile with crop marks and overlap guides.
+ * Pick paper orientation and list the non-blank pages. Tries both orientations, and for
+ * drawings with sections both "whole drawing" and "each section on its own row of pages";
+ * keeps whichever prints the fewest sheets. On a tie the paper's long side follows the
+ * drawing's long side.
  */
-export function buildTiledPdf(t: TemplateDrawing, o: TileOptions, title: string): jsPDF {
-  // Tile the sheet plus the annotations around it.
-  const vx = t.view.x;
-  const vy = t.view.y;
-  const g = planTiles(t.view.w, t.view.h, o);
+export function layoutTiles(t: TemplateDrawing, o: TileOptions): TileLayout {
+  const boxes = t.prims.map(primBBox);
+  const whole = [{ y: t.view.y, h: t.view.h }];
+  const strategies = t.sections && t.sections.length > 1 ? [whole, t.sections] : [whole];
+  const candidates: TileLayout[] = [];
+  for (const orientation of ['portrait', 'landscape'] as const) {
+    const g = gridFor(o, t.view.w, t.view.h, orientation);
+    for (const regions of strategies) {
+      const tiles: Tile[] = [];
+      let gridTotal = 0;
+      regions.forEach((reg, band) => {
+        const cols = Math.max(1, Math.ceil((t.view.w - o.overlap) / g.stepX));
+        const rows = Math.max(1, Math.ceil((reg.h - o.overlap) / g.stepY));
+        gridTotal += cols * rows;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const tx = t.view.x + c * g.stepX;
+            const ty = reg.y + r * g.stepY;
+            const h = Math.min(g.printH, reg.y + reg.h - ty);
+            const used = boxes.some(([x0, y0, x1, y1]) => x1 >= tx && x0 <= tx + g.printW && y1 >= ty && y0 <= ty + h);
+            if (used) tiles.push({ tx, ty, h, r, c, rows, cols, band });
+          }
+        }
+      });
+      candidates.push({
+        orientation,
+        pageW: g.pageW,
+        pageH: g.pageH,
+        printW: g.printW,
+        printH: g.printH,
+        tiles,
+        bands: regions.length,
+        gridTotal,
+      });
+    }
+  }
+  const longWay = t.view.w > t.view.h ? 'landscape' : 'portrait';
+  candidates.sort(
+    (a, b) =>
+      a.tiles.length - b.tiles.length ||
+      a.bands - b.bands ||
+      Number(b.orientation === longWay) - Number(a.orientation === longWay),
+  );
+  return candidates[0];
+}
+
+/**
+ * Build a 1:1 drawing split across printer pages. The cover carries printing instructions,
+ * a scale-check square, optional extra content and a page map; each following page is one
+ * non-blank tile with crop marks and overlap guides.
+ */
+export function buildTiledPdf(t: TemplateDrawing, o: TileOptions, title: string, cover: CoverContent = {}): jsPDF {
+  const g = layoutTiles(t, o);
   const doc = new jsPDF({ unit: 'mm', format: o.paper, orientation: 'portrait' });
   const [pw, ph] = PAPER[o.paper];
-  const total = g.cols * g.rows;
+  const left = o.margin + 5;
+  const maxW = pw - 2 * o.margin - 10;
+  const bottomLimit = ph - o.margin - 5;
+  const square = cover.testSquare ?? 100;
 
-  // ---- Cover / assembly map -------------------------------------------------
+  // ---- Cover ----------------------------------------------------------------
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text(title, o.margin + 5, o.margin + 10);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  const info = [
-    `Template: ${t.view.w.toFixed(0)} × ${t.view.h.toFixed(0)} mm on ${total} ${o.paper.toUpperCase()} ${g.orientation} pages (${g.cols} across × ${g.rows} down).`,
-    `Print at 100% / "Actual size" (no fit-to-page). Check the square below measures exactly 100 mm.`,
-    `Trim each page on one side at the crop marks and overlap by ${o.overlap} mm (to the dashed line), then tape.`,
-  ];
-  info.forEach((s, i) => doc.text(s, o.margin + 5, o.margin + 20 + i * 6, { maxWidth: pw - 2 * o.margin - 10 }));
+  doc.text(title, left, o.margin + 10);
+  let y = o.margin + 20;
+  const para = (s: string, size = 10, style: 'normal' | 'bold' = 'normal') => {
+    doc.setFont('helvetica', style);
+    doc.setFontSize(size);
+    const lines = doc.splitTextToSize(s, maxW) as string[];
+    doc.text(lines, left, y);
+    y += lines.length * size * 0.42 + 1.5;
+  };
+  const skipped = g.gridTotal - g.tiles.length;
+  para(
+    `${t.view.w.toFixed(0)} × ${t.view.h.toFixed(0)} mm at full size on ${g.tiles.length} ${o.paper.toUpperCase()} ${g.orientation} page${g.tiles.length === 1 ? '' : 's'}` +
+      (g.bands > 1 ? `, printed as ${g.bands} separate bands` : '') +
+      (skipped > 0 ? ` (${skipped} blank page${skipped === 1 ? '' : 's'} left out).` : '.'),
+  );
+  para(`Print at 100% / "Actual size" (no fit-to-page). Check the square below measures exactly ${square} mm.`);
+  if (g.tiles.length > 1) para(`Trim each page on one side at the crop marks and overlap by ${o.overlap} mm (to the dashed line), then tape.`);
+  for (const l of cover.lines ?? []) para(l);
 
-  // 100 mm test square.
-  const sqY = o.margin + 42;
+  y += 2;
   doc.setDrawColor(0);
   doc.setLineWidth(0.3);
   doc.setLineDashPattern([], 0);
-  doc.rect(o.margin + 5, sqY, 100, 100);
-  doc.setFontSize(9);
-  doc.text('100 mm × 100 mm test square', o.margin + 10, sqY + 6);
+  doc.rect(left, y, square, square);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(`${square} mm test square`, left + 2, y + 5);
+  y += square + 8;
 
-  // Mini map of the tile grid.
-  const mapTop = sqY + 108;
-  const mapW = pw - 2 * o.margin - 10;
-  const mapH = ph - mapTop - o.margin - 5;
-  const gridW = (g.cols - 1) * g.stepX + g.printW;
-  const gridH = (g.rows - 1) * g.stepY + g.printH;
-  const s = Math.min(mapW / gridW, mapH / gridH);
-  const mx = o.margin + 5 - vx * s;
-  const my = mapTop - vy * s;
-  for (const p of t.prims) if (p.k === 'poly' && (p.cls === 'sheet' || p.cls === 'cut')) drawPrim(doc, { ...p }, mx, my, s);
-  doc.setDrawColor(34, 102, 204);
-  doc.setLineWidth(0.2);
-  doc.setTextColor(34, 102, 204);
-  doc.setFontSize(7);
-  for (let r = 0; r < g.rows; r++) {
-    for (let c = 0; c < g.cols; c++) {
-      const x = o.margin + 5 + c * g.stepX * s;
-      const y = mapTop + r * g.stepY * s;
-      doc.rect(x, y, g.printW * s, g.printH * s);
-      doc.text(`${r * g.cols + c + 2}`, x + 1.5, y + 3.5);
+  // Table, flowing into columns and onto extra cover pages.
+  if (cover.table && cover.table.rows.length) {
+    const tb = cover.table;
+    const rowH = 4.6;
+    const colW = Math.max(36, tb.headers.length * 16);
+    const colsPerPage = Math.max(1, Math.floor(maxW / colW));
+    para(tb.title, 11, 'bold');
+    let i = 0;
+    while (i < tb.rows.length) {
+      const rowsHere = Math.max(1, Math.floor((bottomLimit - y - rowH) / rowH));
+      if (rowsHere < 3) {
+        doc.addPage(o.paper, 'portrait');
+        y = o.margin + 10;
+        continue;
+      }
+      for (let c = 0; c < colsPerPage && i < tb.rows.length; c++) {
+        const x = left + c * colW;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        tb.headers.forEach((h, k) => doc.text(h, x + k * 15 + (k ? 12 : 0), y, { align: k ? 'right' : 'left' }));
+        doc.setFont('helvetica', 'normal');
+        for (let r = 0; r < rowsHere && i < tb.rows.length; r++, i++) {
+          tb.rows[i].forEach((cell, k) => doc.text(cell, x + k * 15 + (k ? 12 : 0), y + (r + 1) * rowH, { align: k ? 'right' : 'left' }));
+        }
+      }
+      y += (rowsHere + 1) * rowH + 4;
+      if (i < tb.rows.length) {
+        doc.addPage(o.paper, 'portrait');
+        y = o.margin + 10;
+      }
     }
   }
-  doc.setTextColor(0);
+  const coverPages = doc.getNumberOfPages();
+  const total = coverPages + g.tiles.length;
+  const pageOf = (k: number) => coverPages + k + 1;
+
+  // Page map (only if there's room left on the last cover page).
+  const mapH = bottomLimit - y;
+  if ((cover.map ?? true) && mapH > 40 && g.tiles.length) {
+    const minX = Math.min(...g.tiles.map((tl) => tl.tx));
+    const minY = Math.min(...g.tiles.map((tl) => tl.ty));
+    const maxX = Math.max(...g.tiles.map((tl) => tl.tx + g.printW));
+    const maxY = Math.max(...g.tiles.map((tl) => tl.ty + tl.h));
+    const sc = Math.min(maxW / (maxX - minX), mapH / (maxY - minY));
+    const mx = left - minX * sc;
+    const my = y - minY * sc;
+    for (const p of t.prims) if (p.k === 'poly' && (p.cls === 'sheet' || p.cls === 'cut')) drawPrim(doc, p, mx, my, sc);
+    doc.setLineWidth(0.2);
+    doc.setFontSize(7);
+    doc.setDrawColor(34, 102, 204);
+    doc.setLineDashPattern([], 0);
+    doc.setTextColor(34, 102, 204);
+    g.tiles.forEach((tl, k) => {
+      const x = mx + tl.tx * sc;
+      const yy = my + tl.ty * sc;
+      doc.rect(x, yy, g.printW * sc, tl.h * sc);
+      doc.text(`${pageOf(k)}`, x + 1.5, yy + 3.5);
+    });
+    doc.setTextColor(0);
+  }
 
   // ---- Tiles ------------------------------------------------------------------
   const bboxes = t.prims.map(primBBox);
-  for (let r = 0; r < g.rows; r++) {
-    for (let c = 0; c < g.cols; c++) {
-      doc.addPage(o.paper, g.orientation);
-      const page = r * g.cols + c + 2;
-      const tx = vx + c * g.stepX;
-      const ty = vy + r * g.stepY;
-      const ox = o.margin - tx;
-      const oy = o.margin - ty;
+  const pageH = g.pageH;
+  g.tiles.forEach(({ tx, ty, h, r, c, rows, cols, band }, k) => {
+    doc.addPage(o.paper, g.orientation);
+    const page = pageOf(k);
+    const ox = o.margin - tx;
+    const oy = o.margin - ty;
 
-      doc.saveGraphicsState();
-      // A path-only rectangle (style null) becomes the clipping region.
-      doc.rect(o.margin, o.margin, g.printW, g.printH, null as unknown as string);
-      doc.clip();
-      doc.discardPath();
-      t.prims.forEach((p, i) => {
-        const [x0, y0, x1, y1] = bboxes[i];
-        if (x1 < tx || x0 > tx + g.printW || y1 < ty || y0 > ty + g.printH) return;
-        drawPrim(doc, p, ox, oy, 1);
-      });
-      doc.restoreGraphicsState();
+    doc.saveGraphicsState();
+    // A path-only rectangle (style null) becomes the clipping region.
+    doc.rect(o.margin, o.margin, g.printW, h, null as unknown as string);
+    doc.clip();
+    doc.discardPath();
+    t.prims.forEach((p, i) => {
+      const [x0, y0, x1, y1] = bboxes[i];
+      if (x1 < tx || x0 > tx + g.printW || y1 < ty || y0 > ty + h) return;
+      drawPrim(doc, p, ox, oy, 1);
+    });
+    doc.restoreGraphicsState();
 
-      cropMarks(doc, o.margin, o.margin, g.printW, g.printH);
-      // Overlap guides: the strip of this page that lies under its left/top neighbour.
-      doc.setDrawColor(120);
-      doc.setLineWidth(0.15);
-      doc.setLineDashPattern([2, 2], 0);
-      if (c > 0) doc.line(o.margin + o.overlap, o.margin, o.margin + o.overlap, o.margin + g.printH);
-      if (r > 0) doc.line(o.margin, o.margin + o.overlap, o.margin + g.printW, o.margin + o.overlap);
-      doc.setLineDashPattern([], 0);
+    cropMarks(doc, o.margin, o.margin, g.printW, h);
+    // Overlap guides: the strip of this page that lies under its left/top neighbour.
+    doc.setDrawColor(120);
+    doc.setLineWidth(0.15);
+    doc.setLineDashPattern([2, 2], 0);
+    if (c > 0) doc.line(o.margin + o.overlap, o.margin, o.margin + o.overlap, o.margin + h);
+    if (r > 0) doc.line(o.margin, o.margin + o.overlap, o.margin + g.printW, o.margin + o.overlap);
+    doc.setLineDashPattern([], 0);
 
-      doc.setTextColor(60);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.text(
-        `Page ${page}/${total + 1}  ·  row ${r + 1} of ${g.rows}, column ${c + 1} of ${g.cols}  ·  ${title}`,
-        o.margin,
-        o.margin - 3,
-      );
-      // 50 mm scale check in the bottom margin.
-      const by = g.pageH - o.margin + 4;
-      doc.setDrawColor(0);
-      doc.setLineWidth(0.25);
-      doc.line(o.margin, by, o.margin + 50, by);
-      doc.line(o.margin, by - 1.5, o.margin, by + 1.5);
-      doc.line(o.margin + 50, by - 1.5, o.margin + 50, by + 1.5);
-      doc.text('50 mm', o.margin + 52, by + 1);
-    }
-  }
+    doc.setTextColor(60);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(
+      `Page ${page}/${total}  ·  ${g.bands > 1 ? `band ${band + 1} of ${g.bands}, ` : ''}row ${r + 1} of ${rows}, column ${c + 1} of ${cols}  ·  ${title}`,
+      o.margin,
+      o.margin - 3,
+    );
+    // 50 mm scale check in the bottom margin.
+    const by = pageH - o.margin + 4;
+    doc.setDrawColor(0);
+    doc.setLineWidth(0.25);
+    doc.line(o.margin, by, o.margin + 50, by);
+    doc.line(o.margin, by - 1.5, o.margin, by + 1.5);
+    doc.line(o.margin + 50, by - 1.5, o.margin + 50, by + 1.5);
+    doc.text('50 mm', o.margin + 52, by + 1);
+  });
   return doc;
 }

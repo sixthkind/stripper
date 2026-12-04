@@ -3,8 +3,8 @@ import { writeFileSync } from 'node:fs';
 import { defaultDesign } from '../core/defaults';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
-import { buildAlignmentGuide, endOffsets } from './alignment';
-import { buildTiledPdf } from './pdfTiled';
+import { buildAlignmentGuide, endOffsets, guideCover } from './alignment';
+import { buildTiledPdf, layoutTiles } from './pdfTiled';
 import { templateToSvg } from './svg';
 
 function setup(gap = 0) {
@@ -65,5 +65,39 @@ describe('alignment guide', () => {
     if (process.env.EXPORT_DIR) {
       writeFileSync(`${process.env.EXPORT_DIR}/guide.svg`, templateToSvg(g, { trueScale: false }).replace('width="100%" height="100%"', 'width="1400" height="1000"'));
     }
+  });
+
+  it('guide PDF tiles only the outlines, landscape for a long design, and uses fewer sheets', () => {
+    const { d, plan, asm } = setup();
+    const o = { paper: 'a4' as const, margin: 10, overlap: 10 };
+    const full = layoutTiles(buildAlignmentGuide(d, plan, asm, { fills: false }), o);
+    const compact = buildAlignmentGuide(d, plan, asm, { fills: false, compact: true });
+    const lay = layoutTiles(compact, o);
+    expect(compact.view.w).toBeGreaterThan(compact.view.h); // 522 mm wide piece
+    expect(lay.orientation).toBe('landscape');
+    expect(lay.tiles.length).toBeLessThan(full.tiles.length);
+    // Both ends still present, at full size.
+    expect(compact.prims.filter((p) => p.k === 'poly' && p.cls === 'cut' && p.closed).length).toBe(2 * asm.strips.length);
+    expect(compact.prims.some((p) => p.k === 'text' && /Distance/.test(p.text))).toBe(false);
+
+    const doc = buildTiledPdf(compact, o, 'Guide', guideCover(d, plan, asm));
+    expect(doc.getNumberOfPages()).toBe(1 + lay.tiles.length);
+    if (process.env.EXPORT_DIR) writeFileSync(`${process.env.EXPORT_DIR}/guide.pdf`, Buffer.from(doc.output('arraybuffer')));
+  });
+
+  it('long guide tables continue onto extra cover pages', () => {
+    const d = defaultDesign();
+    d.alignment = 'sheet';
+    d.sheet = { width: 2440 * 3, length: 600, thickness: 6 };
+    d.pitch = 20;
+    d.amplitude = 6;
+    const plan = buildCutPlan(d);
+    const asm = assemble(plan, 'sheet');
+    const cover = guideCover(d, plan, asm);
+    expect(cover.table!.rows.length).toBe(asm.strips.length);
+    const compact = buildAlignmentGuide(d, plan, asm, { fills: false, compact: true });
+    const lay = layoutTiles(compact, { paper: 'a4', margin: 10, overlap: 10 });
+    const doc = buildTiledPdf(compact, { paper: 'a4', margin: 10, overlap: 10 }, 'Guide', cover);
+    expect(doc.getNumberOfPages()).toBeGreaterThan(lay.tiles.length + 1);
   });
 });
