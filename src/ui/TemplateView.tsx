@@ -6,9 +6,11 @@ interface Props {
   drawing: TemplateDrawing;
   hoverStrip: number | null;
   onHover: (i: number | null) => void;
+  /** Text in the toolbar; defaults to the sheet size. */
+  caption?: string;
 }
 
-export function TemplateView({ drawing, hoverStrip, onHover }: Props) {
+export function TemplateView({ drawing, hoverStrip, onHover, caption }: Props) {
   const [zoom, setZoom] = useState(1);
   const svg = useMemo(() => templateToSvg(drawing, { trueScale: false, hover: hoverStrip }), [drawing, hoverStrip]);
 
@@ -20,7 +22,7 @@ export function TemplateView({ drawing, hoverStrip, onHover }: Props) {
         <button onClick={() => setZoom((z) => Math.min(12, z * 1.5))}>+</button>
         <button onClick={() => setZoom(1)}>Fit</button>
         <span className="muted">
-          Sheet {drawing.width.toFixed(0)} × {drawing.height.toFixed(0)} mm
+          {caption ?? `Sheet ${drawing.width.toFixed(0)} × ${drawing.height.toFixed(0)} mm`}
           {hoverStrip !== null && ` · strip ${hoverStrip + 1}`}
         </span>
       </div>

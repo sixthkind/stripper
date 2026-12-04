@@ -53,6 +53,13 @@ npm run build
 - **Export**:
   - a true-scale **SVG** in mm, for a laser, CNC or plotter
   - a **tiled PDF** (A4, A3 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.
+- **Glue guide** (its own view, plus *Guide PDF* and *Guide SVG* exports) for lining the strips up in depth, which matters most with *follow cut pattern* alignment. It contains:
+  - 1:1 outlines of each strip's bottom and top end, in assembly order and including any gaps
+  - a heavy straight-edge reference line behind the piece
+  - a depth ruler
+  - a table of distances from that line to each strip's back corner.
+
+  To use it, stand the strips on the bottom outline while gluing, or measure from a straight edge.
 - **Save / Open** the project as JSON. The app also autosaves in the browser.
 
 ## Code layout

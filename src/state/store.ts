@@ -3,7 +3,7 @@ import { defaultDesign } from '../core/defaults';
 import { parseDesign, serializeDesign } from '../export/project';
 import type { Design, Paint, PatternConfig, PresetParams } from '../core/types';
 
-export type View = '3d' | 'template' | 'split';
+export type View = '3d' | 'template' | 'split' | 'guide';
 
 interface State {
   design: Design;

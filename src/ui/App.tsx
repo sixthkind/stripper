@@ -4,6 +4,7 @@ import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
 import { validate } from '../core/validate';
 import { buildTemplate } from '../export/template';
+import { buildAlignmentGuide } from '../export/alignment';
 import { downloadBlob, templateToSvg } from '../export/svg';
 import { buildTiledPdf, planTiles, type PaperSize } from '../export/pdfTiled';
 import { parseDesign, serializeDesign } from '../export/project';
@@ -29,6 +30,10 @@ export function App() {
   const assembly = useMemo(() => assemble(plan, design.alignment), [plan, design.alignment]);
   const issues = useMemo(() => validate(design, plan), [design, plan]);
   const screenTemplate = useMemo(() => buildTemplate(design, plan, { fills: true, kerfLines }), [design, plan, kerfLines]);
+  const screenGuide = useMemo(
+    () => (view === 'guide' ? buildAlignmentGuide(design, plan, assembly, { fills: true }) : null),
+    [view, design, plan, assembly],
+  );
   const pages = useMemo(() => {
     const g = planTiles(screenTemplate.view.w, screenTemplate.view.h, { paper, margin: 10, overlap: 10 });
     return g.cols * g.rows + 1;
@@ -42,6 +47,15 @@ export function App() {
     const t = buildTemplate(design, plan, { fills: false, kerfLines });
     const doc = buildTiledPdf(t, { paper, margin: 10, overlap: 10 }, 'Strip art cutting template');
     downloadBlob(doc.output('blob'), `strip-template-${paper}.pdf`);
+  };
+  const exportGuide = (format: 'pdf' | 'svg') => {
+    const g = buildAlignmentGuide(design, plan, assembly, { fills: false });
+    if (format === 'svg') {
+      downloadBlob(new Blob([templateToSvg(g, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-alignment-guide.svg');
+    } else {
+      const doc = buildTiledPdf(g, { paper, margin: 10, overlap: 10 }, 'Strip alignment guide');
+      downloadBlob(doc.output('blob'), `strip-alignment-guide-${paper}.pdf`);
+    }
   };
   const saveProject = () =>
     downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), 'strip-art.json');
@@ -60,6 +74,7 @@ export function App() {
             { value: '3d', label: '3D model' },
             { value: 'template', label: 'Template' },
             { value: 'split', label: 'Split' },
+            { value: 'guide', label: 'Glue guide' },
           ]}
         />
         <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
@@ -79,6 +94,12 @@ export function App() {
         </select>
         <button onClick={exportPdf} title="1:1 template tiled across printer pages">
           Export PDF ({pages} pages)
+        </button>
+        <button onClick={() => exportGuide('pdf')} title="1:1 outlines of each strip's ends plus offsets, for lining strips up while gluing">
+          Guide PDF
+        </button>
+        <button onClick={() => exportGuide('svg')} title="Alignment guide as a true-scale SVG">
+          Guide SVG
         </button>
         <button onClick={saveProject}>Save</button>
         <button onClick={() => fileRef.current?.click()}>Open</button>
@@ -102,10 +123,20 @@ export function App() {
       </header>
       <ParamsPanel plan={plan} issues={issues} />
       <main className={`views ${view}`}>
-        {view !== 'template' && (
+        {(view === '3d' || view === 'split') && (
           <Model3D assembly={assembly} plies={design.plies} paint={design.paint} hoverStrip={hoverStrip} onHover={setHoverStrip} />
         )}
-        {view !== '3d' && <TemplateView drawing={screenTemplate} hoverStrip={hoverStrip} onHover={setHoverStrip} />}
+        {(view === 'template' || view === 'split') && (
+          <TemplateView drawing={screenTemplate} hoverStrip={hoverStrip} onHover={setHoverStrip} />
+        )}
+        {view === 'guide' && screenGuide && (
+          <TemplateView
+            drawing={screenGuide}
+            hoverStrip={hoverStrip}
+            onHover={setHoverStrip}
+            caption={`Glue guide: ${assembly.strips.length} strip ends, ${(assembly.bounds.max[2] - assembly.bounds.min[2]).toFixed(0)} mm deep`}
+          />
+        )}
       </main>
     </div>
   );
