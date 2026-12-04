@@ -10,7 +10,14 @@ export interface TileOptions {
   margin: number;
   /** Content repeated on neighbouring pages for alignment, mm. */
   overlap: number;
+  /** Force a page orientation; 'auto' (default) picks the one needing the fewest sheets. */
+  orientation?: PageOrientation;
 }
+
+export type PageOrientation = 'auto' | 'portrait' | 'landscape';
+
+/** Drawings at least this much wider than tall count as "long" and prefer landscape on a tie. */
+const LONG_ASPECT = 1.5;
 
 const PAPER: Record<PaperSize, [number, number]> = {
   a4: [210, 297],
@@ -169,7 +176,8 @@ export function layoutTiles(t: TemplateDrawing, o: TileOptions): TileLayout {
   const whole = [{ y: t.view.y, h: t.view.h }];
   const strategies = t.sections && t.sections.length > 1 ? [whole, t.sections] : [whole];
   const candidates: TileLayout[] = [];
-  for (const orientation of ['portrait', 'landscape'] as const) {
+  const forced = o.orientation && o.orientation !== 'auto' ? [o.orientation] : (['portrait', 'landscape'] as const);
+  for (const orientation of forced) {
     const g = gridFor(o, t.view.w, t.view.h, orientation);
     for (const regions of strategies) {
       const tiles: Tile[] = [];
@@ -200,7 +208,8 @@ export function layoutTiles(t: TemplateDrawing, o: TileOptions): TileLayout {
       });
     }
   }
-  const longWay = t.view.w > t.view.h ? 'landscape' : 'portrait';
+  // On a tie, stay portrait (like a normal printout) unless the drawing is clearly long.
+  const longWay = t.view.w >= LONG_ASPECT * t.view.h ? 'landscape' : 'portrait';
   candidates.sort(
     (a, b) =>
       a.tiles.length - b.tiles.length ||

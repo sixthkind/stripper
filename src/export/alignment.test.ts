@@ -75,6 +75,7 @@ describe('alignment guide', () => {
     const lay = layoutTiles(compact, o);
     expect(compact.view.w).toBeGreaterThan(compact.view.h); // 522 mm wide piece
     expect(lay.orientation).toBe('landscape');
+    expect(compact.view.w).toBeGreaterThan(1.5 * compact.view.h); // a 'long' drawing
     expect(lay.tiles.length).toBeLessThan(full.tiles.length);
     // Both ends still present, at full size.
     expect(compact.prims.filter((p) => p.k === 'poly' && p.cls === 'cut' && p.closed).length).toBe(2 * asm.strips.length);

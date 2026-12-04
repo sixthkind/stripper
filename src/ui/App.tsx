@@ -7,9 +7,10 @@ import { plateBox } from '../core/backplate';
 import { WOODS } from '../core/wood';
 import { buildTemplate } from '../export/template';
 import { buildAlignmentGuide, guideCover } from '../export/alignment';
+import { buildMountingTemplate, mountingCover } from '../export/mounting';
 import { PdfPreview } from './PdfPreview';
 import { downloadBlob, templateToSvg } from '../export/svg';
-import { buildTiledPdf, type PaperSize } from '../export/pdfTiled';
+import { buildTiledPdf, type PageOrientation, type PaperSize } from '../export/pdfTiled';
 import { parseDesign, serializeDesign } from '../export/project';
 import { ParamsPanel } from './ParamsPanel';
 import { Model3D } from './Model3D';
@@ -27,7 +28,9 @@ export function App() {
 
   const [kerfLines, setKerfLines] = useState(false);
   const [paper, setPaper] = useState<PaperSize>('a4');
-  const [preview, setPreview] = useState<'template' | 'guide' | null>(null);
+  const [preview, setPreview] = useState<'template' | 'guide' | 'mounting' | null>(null);
+  const [mirrored, setMirrored] = useState(false);
+  const [orientation, setOrientation] = useState<PageOrientation>('auto');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
@@ -67,19 +70,54 @@ export function App() {
     downloadBlob(new Blob([templateToSvg(t, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-template.svg');
   };
   const buildTemplatePdf = useCallback(
-    (p: PaperSize) =>
-      buildTiledPdf(buildTemplate(design, plan, { fills: false, kerfLines, plate: plateNote }), { paper: p, margin: 10, overlap: 10 }, 'Strip art cutting template'),
+    (p: PaperSize, or: PageOrientation) =>
+      buildTiledPdf(
+        buildTemplate(design, plan, { fills: false, kerfLines, plate: plateNote }),
+        { paper: p, margin: 10, overlap: 10, orientation: or },
+        'Strip art cutting template',
+      ),
     [design, plan, kerfLines, plateNote],
   );
   const buildGuidePdf = useCallback(
-    (p: PaperSize) =>
+    (p: PaperSize, or: PageOrientation) =>
       buildTiledPdf(
         buildAlignmentGuide(design, plan, assembly, { fills: false, compact: true }),
-        { paper: p, margin: 10, overlap: 10 },
+        { paper: p, margin: 10, overlap: 10, orientation: or },
         'Strip alignment guide',
         guideCover(design, plan, assembly),
       ),
     [design, plan, assembly],
+  );
+  const screenMounting = useMemo(
+    () => (view === 'mounting' ? buildMountingTemplate(design, plan, assembly, { mirrored, fills: true }) : null),
+    [view, design, plan, assembly, mirrored],
+  );
+  const buildMountingPdf = useCallback(
+    (p: PaperSize, or: PageOrientation) =>
+      buildTiledPdf(
+        buildMountingTemplate(design, plan, assembly, { mirrored, fills: false }),
+        { paper: p, margin: 10, overlap: 10, orientation: or },
+        mirrored ? 'Mounting template (back of board)' : 'Mounting template',
+        mountingCover(design, assembly, mirrored),
+      ),
+    [design, plan, assembly, mirrored],
+  );
+  const exportMountingSvg = () => {
+    const m = buildMountingTemplate(design, plan, assembly, { mirrored, fills: false });
+    downloadBlob(
+      new Blob([templateToSvg(m, { trueScale: true })], { type: 'image/svg+xml' }),
+      mirrored ? 'strip-mounting-back.svg' : 'strip-mounting.svg',
+    );
+  };
+  const mirrorToggle = (
+    <Segmented<'front' | 'back'>
+      value={mirrored ? 'back' : 'front'}
+      onChange={(v) => setMirrored(v === 'back')}
+      options={[
+        { value: 'front', label: 'Board front' },
+        { value: 'back', label: 'Board back (drill)' },
+      ]}
+    />
   );
   const closePreview = useCallback(() => setPreview(null), []);
   const exportGuideSvg = () => {
@@ -104,6 +142,7 @@ export function App() {
             { value: 'template', label: 'Template' },
             { value: 'split', label: 'Split' },
             { value: 'guide', label: 'Glue guide' },
+            { value: 'mounting', label: 'Mounting' },
           ]}
         />
         <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
@@ -124,6 +163,12 @@ export function App() {
         </button>
         <button onClick={exportGuideSvg} title="Alignment guide as a true-scale SVG">
           Guide SVG
+        </button>
+        <button onClick={() => setPreview('mounting')} title="Preview the 1:1 board template: strip footprints and glue + screw points">
+          Mounting PDF…
+        </button>
+        <button onClick={exportMountingSvg} title="Mounting template as a true-scale SVG">
+          Mounting SVG
         </button>
         <button onClick={saveProject}>Save</button>
         <button onClick={() => fileRef.current?.click()}>Open</button>
@@ -167,14 +212,34 @@ export function App() {
             caption={`Glue guide: ${assembly.strips.length} strip ends, ${(assembly.bounds.max[2] - assembly.bounds.min[2]).toFixed(0)} mm deep`}
           />
         )}
+        {view === 'mounting' && screenMounting && (
+          <div className="stack">
+            <div className="hud">{mirrorToggle}</div>
+            <TemplateView
+              drawing={screenMounting}
+              hoverStrip={hoverStrip}
+              onHover={setHoverStrip}
+              caption={`Mounting board ${screenMounting.width.toFixed(0)} × ${screenMounting.height.toFixed(0)} mm${design.backplate.enabled ? '' : ' (no backplate set)'}`}
+            />
+          </div>
+        )}
       </main>
       {preview && (
         <PdfPreview
-          title={preview === 'template' ? 'Cutting template' : 'Glue guide'}
-          build={preview === 'template' ? buildTemplatePdf : buildGuidePdf}
-          filename={(p) => (preview === 'template' ? `strip-template-${p}.pdf` : `strip-alignment-guide-${p}.pdf`)}
+          title={preview === 'template' ? 'Cutting template' : preview === 'guide' ? 'Glue guide' : 'Mounting template'}
+          build={preview === 'template' ? buildTemplatePdf : preview === 'guide' ? buildGuidePdf : buildMountingPdf}
+          extra={preview === 'mounting' ? mirrorToggle : undefined}
+          filename={(p) =>
+            preview === 'template'
+              ? `strip-template-${p}.pdf`
+              : preview === 'guide'
+                ? `strip-alignment-guide-${p}.pdf`
+                : `strip-mounting${mirrored ? '-back' : ''}-${p}.pdf`
+          }
           paper={paper}
           onPaper={setPaper}
+          orientation={orientation}
+          onOrientation={setOrientation}
           onClose={closePreview}
         />
       )}

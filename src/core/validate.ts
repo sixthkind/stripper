@@ -1,5 +1,5 @@
 import type { CutPlan, Design } from './types';
-import type { Assembly } from './assembly';
+import type { AssembledStrip, Assembly } from './assembly';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -111,6 +111,21 @@ export function validate(d: Design, plan: CutPlan): Issue[] {
   return issues;
 }
 
+/** Minimum contact-point spacing before a resting strip counts as rocking. */
+export function minContactSpan(asm: Assembly): number {
+  const L = asm.ys[asm.ys.length - 1] - asm.ys[0];
+  return Math.max(30, 0.25 * L);
+}
+
+/**
+ * A strip resting on its back rocks when its two contact points are close together
+ * (it balances on a single bump). Returns false for strips that aren't resting.
+ */
+export function isRocking(s: AssembledStrip, asm: Assembly): boolean {
+  if (!s.contactsAlong) return false;
+  return s.contactsAlong[1] - s.contactsAlong[0] < minContactSpan(asm);
+}
+
 /**
  * Checks on the assembled piece. With "rest on back", a strip whose two contact points are
  * close together balances on a single bump and will rock on a flat board.
@@ -118,12 +133,9 @@ export function validate(d: Design, plan: CutPlan): Issue[] {
 export function validateAssembly(d: Design, asm: Assembly): Issue[] {
   const issues: Issue[] = [];
   if (d.alignment !== 'sheet' || !d.restOnBack) return issues;
-  const L = asm.ys[asm.ys.length - 1] - asm.ys[0];
-  const minSpan = Math.max(30, 0.25 * L);
   for (const s of asm.strips) {
-    if (!s.contactsAlong) continue;
+    if (!s.contactsAlong || !isRocking(s, asm)) continue;
     const [a, b] = s.contactsAlong;
-    if (b - a >= minSpan) continue;
     const last = s.zBack.length - 1;
     issues.push({
       severity: 'warning',

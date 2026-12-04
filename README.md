@@ -62,6 +62,7 @@ npm run build
   - a table of distances from that line to each strip's back corner.
 
   To use it, stand the strips on the bottom outline while gluing, or measure from a straight edge.
+- **Mounting template** (its own view, plus *Mounting PDF…* and *Mounting SVG*): a 1:1 template of the backplate. It shows each strip's footprint and red crosshairs at its glue + screw points: the contact points with *Rest on back*, otherwise ¼ and ¾ along the strip, and always at least 15 mm in from the ends. Strips that rock also get shim heights. Print the *board back* version to drill screw holes from behind. The cover page lists every point measured from the board's corner. Suggested method: glue (PVA on bare wood, or thickened epoxy) at each crosshair, with a short screw from behind as the clamp, and spacer blocks in the gaps.
 - **PDF previews**: *Template PDF…* and *Guide PDF…* open the generated PDF in a preview window. You can switch paper size there (A4, A3 or Letter), see the page count, then download. Pages that would be blank are left out. Paper orientation is chosen to print the fewest sheets, with the paper's long side along the design's long side when the counts tie. The guide prints only its full-size outlines as tiles; its instructions and table go on the cover page.
 - **Save / Open** the project as JSON. The app also autosaves in the browser.
 

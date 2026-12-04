@@ -120,3 +120,6 @@ button.primary { background: var(--accent); color: var(--accent-ink); border-col
 
 .wood-swatch { width: 46px; height: 28px; border-radius: 6px; border: 1px solid var(--line); flex: none; align-self: flex-end; }
 .row > .field { flex: 1; min-width: 0; }
+
+.stack { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.stack > .template { flex: 1; }
