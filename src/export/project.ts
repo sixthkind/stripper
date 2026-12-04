@@ -19,6 +19,7 @@ export function parseDesign(text: string): Design {
     sheet: { ...base.sheet, ...(src.sheet ?? {}) },
     finished: { ...base.finished, ...(src.finished ?? {}) },
     paint: { ...base.paint, ...(src.paint ?? {}) },
+    backplate: { ...base.backplate, ...(src.backplate ?? {}) },
     pattern: {
       ...base.pattern,
       ...(src.pattern ?? {}),

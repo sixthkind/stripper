@@ -1,6 +1,18 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Design, Paint } from './types';
+import type { Backplate, Design, Paint } from './types';
+
+export function defaultBackplate(): Backplate {
+  return {
+    enabled: false,
+    thickness: 12,
+    margin: 40,
+    surface: 'wood',
+    wood: 'walnut',
+    color: '#2f3a40',
+    finish: 'satin',
+  };
+}
 
 export function defaultPaint(): Paint {
   return {
@@ -13,6 +25,7 @@ export function defaultPaint(): Paint {
     seed: 1,
     stain: false,
     finish: 'satin',
+    wood: 'birch',
   };
 }
 
@@ -32,6 +45,8 @@ export function defaultDesign(): Design {
     plies: 9,
     samples: 160,
     alignment: 'back',
+    restOnBack: true,
+    backplate: defaultBackplate(),
     paint: defaultPaint(),
     pattern: {
       kind: 'preset',

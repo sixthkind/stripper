@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssembledStrip } from '../core/assembly';
+import { WOODS, type WoodType } from '../core/wood';
 
 type V3 = [number, number, number];
 
@@ -60,11 +61,11 @@ export function buildStripGeometry(
     tri(face, p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want);
   };
 
-  const faceNormal = (z: number[], j: number, sign: number): V3 => {
+  const faceNormal = (yv: number[], z: number[], j: number, sign: number): V3 => {
     const a = Math.max(0, j - 1);
     const b = Math.min(M - 1, j + 1);
     const dz = z[b] - z[a];
-    const dy = ys[b] - ys[a];
+    const dy = yv[b] - yv[a];
     const l = Math.hypot(dz, dy) || 1;
     return [0, (-dz / l) * sign, (dy / l) * sign];
   };
@@ -72,24 +73,24 @@ export function buildStripGeometry(
   const geo = new THREE.BufferGeometry();
   const ux = (x: number) => (x - s.x0) / t;
 
-  const edgeFace = (face: StripFace, z: number[], sign: number) => {
+  const edgeFace = (face: StripFace, yv: number[], z: number[], sign: number) => {
     for (let j = 0; j < M - 1; j++) {
-      const n0 = faceNormal(z, j, sign);
-      const n1 = faceNormal(z, j + 1, sign);
+      const n0 = faceNormal(yv, z, j, sign);
+      const n1 = faceNormal(yv, z, j + 1, sign);
       quad(
         face,
         [
-          [s.x0, ys[j], z[j]],
-          [s.x1, ys[j], z[j]],
-          [s.x1, ys[j + 1], z[j + 1]],
-          [s.x0, ys[j + 1], z[j + 1]],
+          [s.x0, yv[j], z[j]],
+          [s.x1, yv[j], z[j]],
+          [s.x1, yv[j + 1], z[j + 1]],
+          [s.x0, yv[j + 1], z[j + 1]],
         ],
         [n0, n0, n1, n1],
         [
-          [ux(s.x0), ys[j] / 100],
-          [ux(s.x1), ys[j] / 100],
-          [ux(s.x1), ys[j + 1] / 100],
-          [ux(s.x0), ys[j + 1] / 100],
+          [ux(s.x0), yv[j] / 100],
+          [ux(s.x1), yv[j] / 100],
+          [ux(s.x1), yv[j + 1] / 100],
+          [ux(s.x0), yv[j + 1] / 100],
         ],
         [0, 0, sign],
       );
@@ -97,11 +98,11 @@ export function buildStripGeometry(
   };
 
   // --- group 0: front cut edge
-  edgeFace('front', s.zFront, 1);
+  edgeFace('front', s.yFront, s.zFront, 1);
   const frontCount = pos.length / 3;
 
   // --- group 1: back cut edge + end caps
-  edgeFace('back', s.zBack, -1);
+  edgeFace('back', s.yBack, s.zBack, -1);
   for (const [j, ny] of [
     [0, -1],
     [M - 1, 1],
@@ -110,10 +111,10 @@ export function buildStripGeometry(
     quad(
       'cap',
       [
-        [s.x0, ys[j], s.zBack[j]],
-        [s.x1, ys[j], s.zBack[j]],
-        [s.x1, ys[j], s.zFront[j]],
-        [s.x0, ys[j], s.zFront[j]],
+        [s.x0, s.yBack[j], s.zBack[j]],
+        [s.x1, s.yBack[j], s.zBack[j]],
+        [s.x1, s.yFront[j], s.zFront[j]],
+        [s.x0, s.yFront[j], s.zFront[j]],
       ],
       [n, n, n, n],
       [
@@ -137,17 +138,17 @@ export function buildStripGeometry(
       quad(
         'side',
         [
-          [x, ys[j], s.zBack[j]],
-          [x, ys[j], s.zFront[j]],
-          [x, ys[j + 1], s.zFront[j + 1]],
-          [x, ys[j + 1], s.zBack[j + 1]],
+          [x, s.yBack[j], s.zBack[j]],
+          [x, s.yFront[j], s.zFront[j]],
+          [x, s.yFront[j + 1], s.zFront[j + 1]],
+          [x, s.yBack[j + 1], s.zBack[j + 1]],
         ],
         [n, n, n, n],
         [
-          [s.zBack[j] / 120, ys[j] / 400],
-          [s.zFront[j] / 120, ys[j] / 400],
-          [s.zFront[j + 1] / 120, ys[j + 1] / 400],
-          [s.zBack[j + 1] / 120, ys[j + 1] / 400],
+          [s.zBack[j] / 120, s.yBack[j] / 400],
+          [s.zFront[j] / 120, s.yFront[j] / 400],
+          [s.zFront[j + 1] / 120, s.yFront[j + 1] / 400],
+          [s.zBack[j + 1] / 120, s.yBack[j + 1] / 400],
         ],
         n,
       );
@@ -167,7 +168,8 @@ export function buildStripGeometry(
 }
 
 /** Texture with alternating veneer plies, mapped across the strip thickness. */
-export function makePlyTexture(plies: number): THREE.Texture {
+export function makePlyTexture(plies: number, wood: WoodType = 'birch'): THREE.Texture {
+  const [light, dark] = WOODS[wood].plies;
   const n = Math.max(1, Math.round(plies));
   const px = 16;
   const c = document.createElement('canvas');
@@ -175,9 +177,9 @@ export function makePlyTexture(plies: number): THREE.Texture {
   c.height = 4;
   const ctx = c.getContext('2d')!;
   for (let i = 0; i < n; i++) {
-    ctx.fillStyle = i % 2 ? '#c99d62' : '#e6cc9a';
+    ctx.fillStyle = i % 2 ? dark : light;
     ctx.fillRect(i * px, 0, px, 4);
-    ctx.fillStyle = 'rgba(70,45,20,0.45)';
+    ctx.fillStyle = 'rgba(40,25,12,0.45)';
     ctx.fillRect(i * px, 0, 1, 4); // glue line
   }
   const tex = new THREE.CanvasTexture(c);
@@ -188,8 +190,12 @@ export function makePlyTexture(plies: number): THREE.Texture {
   return tex;
 }
 
-/** Subtle face-veneer grain running along the strip. */
-export function makeGrainTexture(): THREE.Texture {
+/**
+ * Face-veneer grain running along the strip: white base with streaks, multiplied by the
+ * wood's face tone (via vertex or material colour).
+ */
+export function makeGrainTexture(wood: WoodType = 'birch'): THREE.Texture {
+  const [gr, gg, gb, strength] = WOODS[wood].grain;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -200,7 +206,7 @@ export function makeGrainTexture(): THREE.Texture {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 70; i++) {
     const x = rnd() * 256;
-    ctx.strokeStyle = `rgba(120,80,40,${0.04 + rnd() * 0.08})`;
+    ctx.strokeStyle = `rgba(${gr},${gg},${gb},${Math.min(0.5, (0.04 + rnd() * 0.08) * strength)})`;
     ctx.lineWidth = 0.5 + rnd() * 2.5;
     ctx.beginPath();
     ctx.moveTo(x, 0);

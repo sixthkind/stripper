@@ -6,6 +6,8 @@ import type { Issue } from '../core/validate';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
 import { KeyframeEditor } from './KeyframeEditor';
 import { PaintPanel } from './PaintPanel';
+import { BackplatePanel } from './BackplatePanel';
+import type { PlateBox } from '../core/backplate';
 import { heightmapThumb, loadHeightmap } from './loadImage';
 
 type ParamKey = Exclude<keyof PresetParams, 'taper'>;
@@ -43,7 +45,7 @@ function Section({ title, children, open = true }: { title: string; children: Re
   );
 }
 
-export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }) {
+export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Issue[]; plate: PlateBox | null }) {
   const s = useStore();
   const d = s.design;
   const u = d.units;
@@ -133,6 +135,12 @@ export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }
             { value: 'sheet', label: 'Follow cut pattern' },
           ]}
         />
+        {d.alignment === 'sheet' && (
+          <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
+            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
+            Rest on back (flat for board mounting)
+          </label>
+        )}
         <label className="check">
           <input type="checkbox" checked={d.straightEdges} onChange={(e) => s.update({ straightEdges: e.target.checked })} />
           Keep outer sheet edges straight
@@ -242,8 +250,12 @@ export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }
         )}
       </Section>
 
-      <Section title="Paint" open={d.paint.mode !== 'natural'}>
+      <Section title="Wood & paint" open={d.paint.mode !== 'natural'}>
         <PaintPanel stripCount={L.stripCount} />
+      </Section>
+
+      <Section title="Backplate" open={d.backplate.enabled}>
+        <BackplatePanel plate={plate} />
       </Section>
 
       <Section title={`Checks${issues.length ? ` (${issues.length})` : ''}`}>

@@ -5,18 +5,20 @@ import { OrbitControls } from '@react-three/drei';
 import type { Assembly, AssembledStrip } from '../core/assembly';
 import { buildStripGeometry, GROUP, makeGrainTexture, makePlyTexture, type StripFace } from './stripGeometry';
 import { mixHex, paintAt } from '../core/paint';
-import type { Paint } from '../core/types';
+import type { Backplate, Paint } from '../core/types';
+import { WOODS } from '../core/wood';
+import type { PlateBox } from '../core/backplate';
 
 interface Props {
   assembly: Assembly;
   plies: number;
   paint: Paint;
+  backplate: Backplate;
+  /** Backplate extents, or null when there is no backplate. */
+  plate: PlateBox | null;
   hoverStrip: number | null;
   onHover: (i: number | null) => void;
 }
-
-/** Natural face-veneer tones, varied per strip so the stack reads as separate pieces. */
-const TONES = ['#d8b986', '#cfae7a', '#dcc090', '#d3b37f'];
 const ROUGHNESS: Record<Paint['finish'], number> = { matte: 0.92, satin: 0.55, gloss: 0.22 };
 
 type V3 = [number, number, number];
@@ -78,7 +80,9 @@ function StripMesh({
   const painted = useMemo(() => paintedFaces(paint), [paint]);
   const geo = useMemo(() => {
     const L = ys[ys.length - 1] || 1;
-    const tone = lin(TONES[strip.index % TONES.length]);
+    // Natural face-veneer tones, varied per strip so the stack reads as separate pieces.
+    const tones = WOODS[paint.wood].face;
+    const tone = lin(tones[strip.index % tones.length]);
     const colorAt = (face: StripFace, y: number): V3 => {
       if (painted[face]) {
         const hex = paintAt(paint, strip.index, count, y / L);
@@ -117,6 +121,44 @@ function StripMesh({
   );
 }
 
+/** A flat board behind the piece: wood (grain faces, ply edges) or painted. */
+function BackplateMesh({ bp, box, plyThickness }: { bp: Backplate; box: PlateBox; plyThickness: number }) {
+  const w = box.x1 - box.x0;
+  const h = box.y1 - box.y0;
+  const t = box.z1 - box.z0;
+  const materials = useMemo(() => {
+    if (bp.surface === 'paint') {
+      const m = new THREE.MeshStandardMaterial({ color: bp.color, roughness: ROUGHNESS[bp.finish], metalness: 0 });
+      return { list: [m, m, m, m, m, m], dispose: [m], textures: [] as THREE.Texture[] };
+    }
+    const look = WOODS[bp.wood];
+    const grain = makeGrainTexture(bp.wood);
+    grain.repeat.set(w / 120, h / 400);
+    const plies = Math.max(3, Math.round(t / Math.max(0.5, plyThickness)));
+    const edgeZ = makePlyTexture(plies, bp.wood); // ±x faces: u runs through the thickness
+    const edgeY = makePlyTexture(plies, bp.wood); // ±y faces: v runs through the thickness
+    edgeY.center.set(0.5, 0.5);
+    edgeY.rotation = Math.PI / 2;
+    const face = new THREE.MeshStandardMaterial({ map: grain, color: look.face[0], roughness: 0.7 });
+    const sideX = new THREE.MeshStandardMaterial({ map: edgeZ, roughness: 0.85 });
+    const sideY = new THREE.MeshStandardMaterial({ map: edgeY, roughness: 0.85 });
+    // BoxGeometry order: +x, −x, +y, −y, +z (front), −z (back)
+    return { list: [sideX, sideX, sideY, sideY, face, face], dispose: [face, sideX, sideY], textures: [grain, edgeZ, edgeY] };
+  }, [bp.surface, bp.color, bp.finish, bp.wood, w, h, t, plyThickness]);
+  useEffect(
+    () => () => {
+      materials.dispose.forEach((m) => m.dispose());
+      materials.textures.forEach((x) => x.dispose());
+    },
+    [materials],
+  );
+  return (
+    <mesh position={[(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2]} material={materials.list} castShadow receiveShadow>
+      <boxGeometry args={[w, h, t]} />
+    </mesh>
+  );
+}
+
 function FitCamera({ size, fitKey }: { size: number; fitKey: string }) {
   const { camera, controls } = useThree();
   useEffect(() => {
@@ -136,14 +178,21 @@ function FitCamera({ size, fitKey }: { size: number; fitKey: string }) {
   return null;
 }
 
-export function Model3D({ assembly, plies, paint, hoverStrip, onHover }: Props) {
+export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, onHover }: Props) {
   const [azimuth, setAzimuth] = useState(115);
   const [elevation, setElevation] = useState(30);
   const [wall, setWall] = useState(true);
   const [fitNonce, setFitNonce] = useState(0);
 
-  const plyTex = useMemo(() => makePlyTexture(plies), [plies]);
-  const grain = useMemo(() => makeGrainTexture(), []);
+  const plyTex = useMemo(() => makePlyTexture(plies, paint.wood), [plies, paint.wood]);
+  const grain = useMemo(() => makeGrainTexture(paint.wood), [paint.wood]);
+  useEffect(
+    () => () => {
+      plyTex.dispose();
+      grain.dispose();
+    },
+    [plyTex, grain],
+  );
   const mats = useMemo(() => makeMaterials(plyTex, grain, paint.finish, false), [plyTex, grain, paint.finish]);
   const hoverMats = useMemo(() => makeMaterials(plyTex, grain, paint.finish, true), [plyTex, grain, paint.finish]);
   useEffect(
@@ -155,7 +204,11 @@ export function Model3D({ assembly, plies, paint, hoverStrip, onHover }: Props) 
 
   const { min, max } = assembly.bounds;
   const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-  const size = Math.max(max[0] - min[0], max[1] - min[1], 1);
+  const size = plate
+    ? Math.max(plate.x1 - plate.x0, plate.y1 - plate.y0, 1)
+    : Math.max(max[0] - min[0], max[1] - min[1], 1);
+  const wallZ = (plate ? plate.z0 : min[2]) - 0.5;
+  const plyThickness = assembly.strips.length ? (assembly.strips[0].x1 - assembly.strips[0].x0) / Math.max(1, plies) : 2;
   const depth = max[2] - min[2];
   // Refit only when the overall footprint changes noticeably, not on every slider tick.
   const fitKey = `${Math.round(size / 50)}-${fitNonce}`;
@@ -201,8 +254,9 @@ export function Model3D({ assembly, plies, paint, hoverStrip, onHover }: Props) 
               onHover={onHover}
             />
           ))}
+          {plate && <BackplateMesh bp={backplate} box={plate} plyThickness={plyThickness} />}
           {wall && (
-            <mesh position={[center[0], center[1], min[2] - 0.5]} receiveShadow>
+            <mesh position={[center[0], center[1], wallZ]} receiveShadow>
               <planeGeometry args={[size * 4, size * 4]} />
               <meshStandardMaterial color="#8d8a84" roughness={0.95} />
             </mesh>

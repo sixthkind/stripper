@@ -2,7 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
-import { validate } from '../core/validate';
+import { validate, validateAssembly } from '../core/validate';
+import { plateBox } from '../core/backplate';
+import { WOODS } from '../core/wood';
 import { buildTemplate } from '../export/template';
 import { buildAlignmentGuide, guideCover } from '../export/alignment';
 import { PdfPreview } from './PdfPreview';
@@ -29,22 +31,45 @@ export function App() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
-  const assembly = useMemo(() => assemble(plan, design.alignment), [plan, design.alignment]);
-  const issues = useMemo(() => validate(design, plan), [design, plan]);
-  const screenTemplate = useMemo(() => buildTemplate(design, plan, { fills: true, kerfLines }), [design, plan, kerfLines]);
+  const assembly = useMemo(
+    () => assemble(plan, design.alignment, { restOnBack: design.restOnBack }),
+    [plan, design.alignment, design.restOnBack],
+  );
+  const plate = useMemo(
+    () => (design.backplate.enabled ? plateBox(design.backplate, assembly) : null),
+    [design.backplate, assembly],
+  );
+  const issues = useMemo(
+    () => [...validate(design, plan), ...validateAssembly(design, assembly)],
+    [design, plan, assembly],
+  );
+  const plateNote = useMemo(() => {
+    if (!plate) return undefined;
+    const bp = design.backplate;
+    return {
+      w: plate.x1 - plate.x0,
+      h: plate.y1 - plate.y0,
+      t: bp.thickness,
+      surface: bp.surface === 'wood' ? WOODS[bp.wood].label.replace(/ \(.*\)/, '').toLowerCase() : 'painted',
+    };
+  }, [plate, design.backplate]);
+  const screenTemplate = useMemo(
+    () => buildTemplate(design, plan, { fills: true, kerfLines, plate: plateNote }),
+    [design, plan, kerfLines, plateNote],
+  );
   const screenGuide = useMemo(
     () => (view === 'guide' ? buildAlignmentGuide(design, plan, assembly, { fills: true }) : null),
     [view, design, plan, assembly],
   );
 
   const exportSvg = () => {
-    const t = buildTemplate(design, plan, { fills: false, kerfLines });
+    const t = buildTemplate(design, plan, { fills: false, kerfLines, plate: plateNote });
     downloadBlob(new Blob([templateToSvg(t, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-template.svg');
   };
   const buildTemplatePdf = useCallback(
     (p: PaperSize) =>
-      buildTiledPdf(buildTemplate(design, plan, { fills: false, kerfLines }), { paper: p, margin: 10, overlap: 10 }, 'Strip art cutting template'),
-    [design, plan, kerfLines],
+      buildTiledPdf(buildTemplate(design, plan, { fills: false, kerfLines, plate: plateNote }), { paper: p, margin: 10, overlap: 10 }, 'Strip art cutting template'),
+    [design, plan, kerfLines, plateNote],
   );
   const buildGuidePdf = useCallback(
     (p: PaperSize) =>
@@ -120,10 +145,16 @@ export function App() {
           }}
         />
       </header>
-      <ParamsPanel plan={plan} issues={issues} />
+      <ParamsPanel plan={plan} issues={issues} plate={plate} />
       <main className={`views ${view}`}>
         {(view === '3d' || view === 'split') && (
-          <Model3D assembly={assembly} plies={design.plies} paint={design.paint} hoverStrip={hoverStrip} onHover={setHoverStrip} />
+          <Model3D
+            assembly={assembly}
+            plies={design.plies}
+            paint={design.paint}
+            backplate={design.backplate}
+            plate={plate}
+            hoverStrip={hoverStrip} onHover={setHoverStrip} />
         )}
         {(view === 'template' || view === 'split') && (
           <TemplateView drawing={screenTemplate} hoverStrip={hoverStrip} onHover={setHoverStrip} />

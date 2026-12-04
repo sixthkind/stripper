@@ -35,7 +35,7 @@ npm run build
   - flat back (for wall mounting)
   - flat front
   - centred
-  - follow the cut pattern.
+  - follow the cut pattern. With **Rest on back**, which is on by default, each strip is tilted slightly into the pose it settles in when laid back-down on a flat board: it touches the board at two contact points with its weight balanced between them. The whole back then sits on one plane, ready for mounting on a board. The glue guide lists each strip's contact points. Checks warn about strips that balance on a single bump and would rock.
 - **Patterns**:
   - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
   - **hand-drawn** key curves, interpolated across the stack
@@ -49,6 +49,8 @@ npm run build
   - random from a palette, with no two neighbours alike.
 
   Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. There are starter palettes. The template puts a colour swatch on each strip and lists which strips get which colour, so you can paint in batches.
+- **Wood types**: maple (lightest), birch ply, pine, oak, cherry, walnut or wenge (darkest), for the strips and the backplate. Each sets the colour of the face veneer, the plywood layers and the grain. The strips' wood also shows through a stain.
+- **Backplate**: an optional board behind the piece, with a set thickness and border. Its surface can be wood (any of the wood types) or painted (colour plus matte/satin/gloss finish). It shows in the 3D view, and its cut size appears in the panel and on the cutting template. With *Rest on back*, the strips' contact points sit exactly on the board.
 - **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
 - **Export**:
   - a true-scale **SVG** in mm, for a laser, CNC or plotter

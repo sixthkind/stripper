@@ -260,7 +260,9 @@ export function buildTiledPdf(t: TemplateDrawing, o: TileOptions, title: string,
   if (cover.table && cover.table.rows.length) {
     const tb = cover.table;
     const rowH = 4.6;
-    const colW = Math.max(36, tb.headers.length * 16);
+    const gapX = tb.headers.length > 3 ? 19 : 15;
+    const cellX = (k: number) => (k ? 12 + k * gapX : 0);
+    const colW = Math.max(36, cellX(tb.headers.length - 1) + 10);
     const colsPerPage = Math.max(1, Math.floor(maxW / colW));
     para(tb.title, 11, 'bold');
     let i = 0;
@@ -275,10 +277,10 @@ export function buildTiledPdf(t: TemplateDrawing, o: TileOptions, title: string,
         const x = left + c * colW;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        tb.headers.forEach((h, k) => doc.text(h, x + k * 15 + (k ? 12 : 0), y, { align: k ? 'right' : 'left' }));
+        tb.headers.forEach((h, k) => doc.text(h, x + cellX(k), y, { align: k ? 'right' : 'left' }));
         doc.setFont('helvetica', 'normal');
         for (let r = 0; r < rowsHere && i < tb.rows.length; r++, i++) {
-          tb.rows[i].forEach((cell, k) => doc.text(cell, x + k * 15 + (k ? 12 : 0), y + (r + 1) * rowH, { align: k ? 'right' : 'left' }));
+          tb.rows[i].forEach((cell, k) => doc.text(cell, x + cellX(k), y + (r + 1) * rowH, { align: k ? 'right' : 'left' }));
         }
       }
       y += (rowsHere + 1) * rowH + 4;

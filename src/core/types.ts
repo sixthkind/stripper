@@ -15,6 +15,8 @@ export type Alignment = 'back' | 'front' | 'center' | 'sheet';
 export type PatternKind = 'preset' | 'keyframes' | 'heightmap';
 export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'noise' | 'chirp' | 'diamond';
 
+import type { WoodType } from './wood';
+
 export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random';
 /** Which surfaces get painted: the visible front edge, the glue faces (seen through gaps), or everything. */
 export type PaintTarget = 'front' | 'sides' | 'all';
@@ -34,6 +36,20 @@ export interface Paint {
   seed: number;
   /** Translucent stain: wood grain and plies show through the colour. */
   stain: boolean;
+  finish: PaintFinish;
+  /** Wood the strips are cut from (shown unpainted, or under a stain). */
+  wood: WoodType;
+}
+
+export interface Backplate {
+  enabled: boolean;
+  /** Board thickness, mm. */
+  thickness: number;
+  /** Border around the piece on every side, mm. */
+  margin: number;
+  surface: 'wood' | 'paint';
+  wood: WoodType;
+  color: string;
   finish: PaintFinish;
 }
 
@@ -122,6 +138,13 @@ export interface Design {
   /** Samples along each curve. */
   samples: number;
   alignment: Alignment;
+  /**
+   * 'Follow cut pattern' only: tilt each strip into the pose it naturally rests in when laid
+   * back-down on a flat board (two contact points, weight balanced between them), so the
+   * whole back sits on one plane for board mounting.
+   */
+  restOnBack: boolean;
+  backplate: Backplate;
   pattern: PatternConfig;
   paint: Paint;
 }

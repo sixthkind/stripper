@@ -1,4 +1,5 @@
 import type { CutPlan, Design } from './types';
+import type { Assembly } from './assembly';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -106,6 +107,33 @@ export function validate(d: Design, plan: CutPlan): Issue[] {
         message: `Finished width rounded to ${layout.stripCount} strips × ${d.sheet.thickness} mm = ${layout.finishedWidth.toFixed(1)} mm.`,
       });
     }
+  }
+  return issues;
+}
+
+/**
+ * Checks on the assembled piece. With "rest on back", a strip whose two contact points are
+ * close together balances on a single bump and will rock on a flat board.
+ */
+export function validateAssembly(d: Design, asm: Assembly): Issue[] {
+  const issues: Issue[] = [];
+  if (d.alignment !== 'sheet' || !d.restOnBack) return issues;
+  const L = asm.ys[asm.ys.length - 1] - asm.ys[0];
+  const minSpan = Math.max(30, 0.25 * L);
+  for (const s of asm.strips) {
+    if (!s.contactsAlong) continue;
+    const [a, b] = s.contactsAlong;
+    if (b - a >= minSpan) continue;
+    const last = s.zBack.length - 1;
+    issues.push({
+      severity: 'warning',
+      strip: s.index,
+      yRange: [a, b],
+      message:
+        `Strip ${s.index + 1} balances on one bump (contacts ${a.toFixed(0)}–${b.toFixed(0)} mm, only ${(b - a).toFixed(0)} mm apart), so it will rock on a flat board. ` +
+        `Shim its ends (bottom ${s.zBack[0].toFixed(1)} mm, top ${s.zBack[last].toFixed(1)} mm off the board) or fix it at the contact.`,
+    });
+    if (issues.length >= MAX_ISSUES) break;
   }
   return issues;
 }

@@ -40,6 +40,8 @@ export function guideCover(d: Design, plan: CutPlan, asm: Assembly): CoverConten
   const f = (mm: number) => (mm / unit).toFixed(d.units === 'in' ? 3 : 1);
   const t = plan.layout.thickness;
   const { ends } = endOffsets(asm);
+  const resting = asm.strips.some((s) => s.contacts);
+  const maxTilt = Math.max(0, ...asm.strips.map((s) => Math.abs(s.tilt ?? 0))) * (180 / Math.PI);
   return {
     testSquare: 50,
     map: true,
@@ -47,12 +49,26 @@ export function guideCover(d: Design, plan: CutPlan, asm: Assembly): CoverConten
       `Depth alignment: ${ALIGN_LABEL[d.alignment]}. ${asm.strips.length} strips × ${f(t)} ${d.units}${plan.layout.gap > 0 ? ` with ${f(plan.layout.gap)} ${d.units} gaps` : ''}.`,
       'The outlines show the true size of each strip\u2019s end seen from above, with the FRONT towards you.',
       'BOTTOM END: tape it to the bench and stand each strip on its outline while gluing. TOP END: check from above, or fix it to a board on top as a second guide.',
-      'Or butt a straight edge against the heavy line and measure to each strip\u2019s back corner using the table below.',
+      resting
+        ? 'Strips rest on their backs: the heavy line is the mounting board. Each strip touches it at two contact points (table: distance along the strip from its bottom end), with its weight balanced between them. Glue or fix it there. Strips are tilted up to ' +
+          maxTilt.toFixed(1) +
+          '\u00b0 to sit this way. Bottom/Top give how far each end\u2019s back corner sits off the board.'
+        : 'Or butt a straight edge against the heavy line and measure to each strip\u2019s back corner using the table below.',
     ],
     table: {
-      title: `Distance from the straight edge to each strip's back corner (${d.units})`,
-      headers: ['Strip', 'Bottom', 'Top'],
-      rows: ends.map(([b, tp], i) => [String(i + 1), f(b.back), f(tp.back)]),
+      title: resting
+        ? `Back-corner height off the board at each end, and contact points along each strip (${d.units})`
+        : `Distance from the straight edge to each strip's back corner (${d.units})`,
+      headers: resting ? ['Strip', 'Bottom', 'Top', 'Contact A', 'Contact B'] : ['Strip', 'Bottom', 'Top'],
+      rows: ends.map(([b, tp], i) => {
+        const row = [String(i + 1), f(b.back), f(tp.back)];
+        const s = asm.strips[i];
+        if (resting && s.contactsAlong) {
+          // Measured along the strip from its bottom end, so they can be marked before mounting.
+          row.push(f(s.contactsAlong[0]), f(s.contactsAlong[1]));
+        }
+        return row;
+      }),
     },
   };
 }

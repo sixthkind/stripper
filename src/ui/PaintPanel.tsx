@@ -2,6 +2,8 @@ import { useStore } from '../state/store';
 import { gradientAt, PALETTES } from '../core/paint';
 import type { GradientDirection, Paint, PaintFinish, PaintMode, PaintTarget } from '../core/types';
 import { NumberField, Segmented, Select } from './fields';
+import { WOOD_OPTIONS, WoodSwatch } from './BackplatePanel';
+import type { WoodType } from '../core/wood';
 
 const MODES: { value: PaintMode; label: string; hint: string }[] = [
   { value: 'natural', label: 'Natural wood', hint: 'Unfinished plywood' },
@@ -64,6 +66,17 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
         options={MODES.map((m) => ({ value: m.value, label: m.label }))}
       />
       <p className="hint">{MODES.find((m) => m.value === mode)?.hint}</p>
+      {(mode === 'natural' || paint.stain) && (
+        <div className="row">
+          <Select<WoodType>
+            label={mode === 'natural' ? 'Wood' : 'Wood under the stain'}
+            value={paint.wood}
+            onChange={(wood) => update({ wood })}
+            options={WOOD_OPTIONS}
+          />
+          <WoodSwatch wood={paint.wood} />
+        </div>
+      )}
 
       {mode !== 'natural' && (
         <>

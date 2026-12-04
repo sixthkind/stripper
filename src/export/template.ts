@@ -34,6 +34,8 @@ export interface TemplateOptions {
   fills: boolean;
   /** Draw both sides of each kerf. */
   kerfLines: boolean;
+  /** Backplate to note on the template (board size to cut), if any. */
+  plate?: { w: number; h: number; t: number; surface: string };
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -148,7 +150,8 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     x: 0,
     y: base + 7,
     size: 4,
-    text: (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+    text: (opts.plate ? `Backplate: cut ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}). ` : '') +
+      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
     anchor: 'start',
   });
   // 100 mm scale bar.
