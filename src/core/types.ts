@@ -13,7 +13,7 @@ export type Units = 'mm' | 'in';
 export type DimMode = 'sheet' | 'finished';
 export type Alignment = 'back' | 'front' | 'center' | 'sheet';
 export type PatternKind = 'preset' | 'keyframes' | 'heightmap';
-export type PresetName = 'wave' | 'standing' | 'ripple' | 'noise' | 'chirp' | 'diamond';
+export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'noise' | 'chirp' | 'diamond';
 
 export interface PresetParams {
   /** Wave cycles along the strip length. */
@@ -28,6 +28,12 @@ export interface PresetParams {
   cx: number;
   cy: number;
   seed: number;
+  /** Perlin octaves (layers of detail). */
+  octaves: number;
+  /** Perlin persistence: how strong each finer octave is (0..1). */
+  roughness: number;
+  /** Domain-warp strength: bends the noise into swirling, flowing shapes. */
+  warp: number;
   /** Taper the displacement towards the outer strips (sin envelope). */
   taper: boolean;
 }
@@ -71,6 +77,12 @@ export interface Design {
   sheet: { width: number; length: number; thickness: number };
   /** Desired finished piece (used in 'finished' mode). */
   finished: { width: number; height: number };
+  /**
+   * Space left between neighbouring strips in the assembled piece (spacers).
+   * The pattern is defined across the finished piece in mm, so gaps reveal it at the
+   * strips' real positions rather than stretching it.
+   */
+  gap: number;
   /** Saw blade kerf: material lost per cut. */
   kerf: number;
   /** Mean strip width on the sheet = mean depth of the finished relief. */
@@ -102,6 +114,14 @@ export interface Layout {
   finishedHeight: number;
   /** Margin left on each side when edges are cut (not straight). */
   margin: number;
+  /** Gap between strips in the assembled piece. */
+  gap: number;
+  /**
+   * Width the pattern is laid out over. It does not change with the gap, so
+   * adding gaps never stretches the pattern. 'finished' mode: the requested width;
+   * 'sheet' mode: the gapless width (strips × thickness).
+   */
+  patternWidth: number;
 }
 
 export interface Cut {

@@ -1,5 +1,5 @@
 import { resolveLayout } from './dimensions';
-import { presetDisplacement } from './patterns/presets';
+import { presetDisplacement, type PatternPoint } from './patterns/presets';
 import { keyframeDisplacement } from './patterns/keyframes';
 import { demoHeightmap, sampleHeightmap } from './patterns/heightmap';
 import type { Cut, CutPlan, Design, Strip } from './types';
@@ -21,6 +21,7 @@ export function buildCutPlan(d: Design): CutPlan {
   const A = d.amplitude;
   const ys = Array.from({ length: M }, (_, j) => (j / (M - 1)) * L);
   const vs = ys.map((y) => (L > 0 ? y / L : 0));
+  const at = patternMapping(layout);
 
   const cuts: Cut[] = [];
   const strips: Strip[] = [];
@@ -32,7 +33,8 @@ export function buildCutPlan(d: Design): CutPlan {
     let front = ys.map(() => 0);
     cuts.push({ x: front.slice(), kerf: 0 });
     for (let i = 0; i < n; i++) {
-      const u = n > 1 ? i / (n - 1) : 0.5;
+      // Sample the image at the strip's centre in the assembled piece.
+      const { u } = at(i, 0.5);
       const back = front.map((f, j) => {
         const h = sampleHeightmap(hm, u, vs[j]);
         return f + p + sign * A * (2 * h - 1);
@@ -48,12 +50,15 @@ export function buildCutPlan(d: Design): CutPlan {
     if (d.dimMode === 'finished') layout.sheetWidth = required;
   } else {
     const m = layout.margin;
-    const ctx = { n, aspect: L > 0 ? layout.finishedWidth / L : 1 };
-    const disp = (i: number, v: number): number => {
+    const ctx = {
+      n: layout.patternWidth / layout.thickness,
+      aspect: L > 0 ? layout.patternWidth / L : 1,
+    };
+    const disp = (pt: PatternPoint, v: number): number => {
       if (d.pattern.kind === 'keyframes') {
-        return keyframeDisplacement(d.pattern.keys, n > 0 ? i / n : 0, v, d.pattern.keySmooth);
+        return keyframeDisplacement(d.pattern.keys, pt.u, v, d.pattern.keySmooth);
       }
-      return presetDisplacement(d.pattern.preset, d.pattern.params, i, v, ctx);
+      return presetDisplacement(d.pattern.preset, d.pattern.params, pt, v, ctx);
     };
     const straightEnd = n * p + (n - 1) * k;
     for (let i = 0; i <= n; i++) {
@@ -63,7 +68,8 @@ export function buildCutPlan(d: Design): CutPlan {
         cuts.push({ x: ys.map(() => x), kerf: 0 });
       } else {
         const base = m + i * (p + k) - k / 2;
-        cuts.push({ x: vs.map((v) => base + A * disp(i, v)), kerf: k });
+        const pt = at(i, 0);
+        cuts.push({ x: vs.map((v) => base + A * disp(pt, v)), kerf: k });
       }
     }
     for (let i = 0; i < n; i++) {
@@ -79,6 +85,23 @@ export function buildCutPlan(d: Design): CutPlan {
   }
 
   return { layout, ys, cuts, strips, nominalFront };
+}
+
+/**
+ * Map a position in the assembled piece to pattern coordinates.
+ * Cut i forms the front face of strip i, which sits at x = i·(t + gap). The pattern is laid
+ * out over `patternWidth` (independent of the gap) and centred on the piece, so gaps
+ * show the pattern at each strip's true position instead of stretching it.
+ * @param frac 0 = the strip's leading face, 0.5 = its centre.
+ */
+export function patternMapping(layout: CutPlan['layout']): (i: number, frac: number) => PatternPoint {
+  const t = layout.thickness;
+  const pitch = t + layout.gap;
+  const offset = (layout.finishedWidth - layout.patternWidth) / 2;
+  return (i, frac) => {
+    const x = i * pitch + frac * t - offset;
+    return { s: x / t, u: layout.patternWidth > 0 ? x / layout.patternWidth : 0 };
+  };
 }
 
 /** Strip width at each sample (back − front). */

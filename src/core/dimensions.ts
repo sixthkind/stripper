@@ -20,6 +20,7 @@ export function resolveLayout(d: Design): Layout {
   const t = d.sheet.thickness;
   const p = d.pitch;
   const k = d.kerf;
+  const g = Math.max(0, d.gap ?? 0);
   const margin = edgeMargin(d);
   // Heightmaps start from a straight factory edge and only the far edge is wavy.
   const totalMargin = d.pattern.kind === 'heightmap' ? margin : 2 * margin;
@@ -34,7 +35,8 @@ export function resolveLayout(d: Design): Layout {
     sheetLength = d.sheet.length;
     sheetWidth = d.sheet.width;
   } else {
-    stripCount = Math.max(1, Math.round(d.finished.width / t));
+    // n·t + (n−1)·g ≈ finished width
+    stripCount = Math.max(1, Math.round((d.finished.width + g) / (t + g)));
     sheetLength = d.finished.height;
     sheetWidth = stripsWidth(stripCount, p, k) + totalMargin;
   }
@@ -45,8 +47,10 @@ export function resolveLayout(d: Design): Layout {
     sheetLength,
     thickness: t,
     requiredSheetWidth: stripsWidth(stripCount, p, k) + totalMargin,
-    finishedWidth: stripCount * t,
+    finishedWidth: stripCount * t + (stripCount - 1) * g,
     finishedHeight: sheetLength,
     margin,
+    gap: g,
+    patternWidth: d.dimMode === 'finished' ? d.finished.width : stripCount * t,
   };
 }

@@ -127,7 +127,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     x: 0,
     y: base + 7,
     size: 4,
-    text: 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+    text: (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
     anchor: 'start',
   });
   // 100 mm scale bar.

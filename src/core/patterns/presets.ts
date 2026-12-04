@@ -1,11 +1,24 @@
 import type { PresetName, PresetParams } from '../types';
+import { warpedPerlin } from './perlin';
 
 const TAU = Math.PI * 2;
 
+/**
+ * Where a cut sits across the finished piece. Patterns are fields over the physical
+ * piece, so strips spaced apart by gaps sample the field at their real positions and the
+ * pattern is never stretched.
+ */
+export interface PatternPoint {
+  /** Position in strip-thicknesses from the pattern origin (equals the cut index with no gaps). */
+  s: number;
+  /** Position across the pattern width, 0..1 (may fall outside with gaps in sheet mode). */
+  u: number;
+}
+
 export interface PresetContext {
-  /** Number of cuts minus one (= strip count). */
+  /** Pattern width in strip-thicknesses (= strip count with no gaps). */
   n: number;
-  /** finished width / strip length – used to keep ripples circular. */
+  /** pattern width / strip length – keeps ripples circular and noise isotropic. */
   aspect: number;
 }
 
@@ -13,7 +26,9 @@ export const PRESET_LABELS: Record<PresetName, string> = {
   wave: 'Travelling wave',
   standing: 'Standing wave',
   ripple: 'Ripple',
-  noise: 'Organic noise',
+  perlin: 'Perlin noise',
+  flow: 'Flowing waves',
+  noise: 'Value noise',
   chirp: 'Accelerating twist',
   diamond: 'Diamond lattice',
 };
@@ -26,6 +41,9 @@ export const DEFAULT_PRESET_PARAMS: PresetParams = {
   cx: 0.5,
   cy: 0.5,
   seed: 1,
+  octaves: 3,
+  roughness: 0.45,
+  warp: 1.2,
   taper: false,
 };
 
@@ -77,16 +95,16 @@ export function fbm(x: number, y: number, seed: number, octaves = 4): number {
 // ---------------------------------------------------------------------------
 
 /**
- * Displacement of cut `i` at normalised position `v` (0..1 along the strip), in [-1, 1].
+ * Displacement of the cut at `pt` and normalised position `v` (0..1 along the strip), in [-1, 1].
  */
 export function presetDisplacement(
   name: PresetName,
   p: PresetParams,
-  i: number,
+  pt: PatternPoint,
   v: number,
   ctx: PresetContext,
 ): number {
-  const u = ctx.n > 0 ? i / ctx.n : 0;
+  const { u, s: i } = pt;
   let d: number;
   switch (name) {
     case 'wave':
@@ -98,6 +116,22 @@ export function presetDisplacement(
     case 'ripple': {
       const r = Math.hypot((u - p.cx) * ctx.aspect, v - p.cy);
       d = Math.sin(TAU * (p.frequency * r - p.phaseStep * i)) * Math.exp(-p.falloff * r);
+      break;
+    }
+    case 'perlin': {
+      // Features per pattern width / per strip length; phase step drifts the field along
+      // the strip from cut to cut, shearing it into diagonal flows.
+      const x = u * Math.max(0.05, p.across) * 2;
+      const y = v * Math.max(0.05, p.frequency) + p.phaseStep * i;
+      d = Math.tanh(2.6 * warpedPerlin(x, y, p.seed, p.octaves, p.roughness, p.warp));
+      break;
+    }
+    case 'flow': {
+      // Sine waves whose phase is bent by Perlin noise: long, meandering ribbons.
+      const x = u * Math.max(0.05, p.across);
+      const y = v * Math.max(0.05, p.frequency) * 0.5;
+      const bend = warpedPerlin(x, y, p.seed, p.octaves, p.roughness, p.warp * 0.5);
+      d = Math.sin(TAU * (p.frequency * v + p.phaseStep * i + p.warp * 0.6 * bend));
       break;
     }
     case 'noise': {
@@ -116,6 +150,6 @@ export function presetDisplacement(
     default:
       d = 0;
   }
-  if (p.taper) d *= Math.sin(Math.PI * u);
+  if (p.taper) d *= Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
   return d;
 }

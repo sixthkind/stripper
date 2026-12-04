@@ -23,6 +23,7 @@ export interface Assembly {
  */
 export function assemble(plan: CutPlan, alignment: Alignment): Assembly {
   const t = plan.layout.thickness;
+  const step = t + plan.layout.gap;
   let zMin = Infinity;
   let zMax = -Infinity;
 
@@ -58,7 +59,7 @@ export function assemble(plan: CutPlan, alignment: Alignment): Assembly {
       zMin = Math.min(zMin, f, b);
       zMax = Math.max(zMax, f, b);
     }
-    return { index: i, x0: i * t, x1: (i + 1) * t, zFront, zBack };
+    return { index: i, x0: i * step, x1: i * step + t, zFront, zBack };
   });
 
   if (!isFinite(zMin)) {
@@ -70,7 +71,7 @@ export function assemble(plan: CutPlan, alignment: Alignment): Assembly {
     strips,
     bounds: {
       min: [0, 0, zMin],
-      max: [plan.strips.length * t, plan.layout.sheetLength, zMax],
+      max: [plan.layout.finishedWidth, plan.layout.sheetLength, zMax],
     },
   };
 }

@@ -28,13 +28,16 @@ npm run build
   Hovering a strip highlights it in both views. Use **Split** to see the model and the template together.
 - **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
 - **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
+- **Gap between strips**: a slider that spaces the strips apart in the finished piece (with spacers). The pattern is laid out across the finished piece in real millimetres, so gaps leave out slices of it instead of stretching it:
+  - in *sheet* mode the piece gets wider
+  - in *finished* mode the width stays the same and fewer strips are needed.
 - **Depth alignment**:
   - flat back (for wall mounting)
   - flat front
   - centred
   - follow the cut pattern.
 - **Patterns**:
-  - presets: travelling wave, standing wave, ripple, noise, accelerating twist, diamond
+  - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
   - **hand-drawn** key curves, interpolated across the stack
   - an **image** heightmap, where brightness sets the relief.
 - **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.

@@ -17,12 +17,17 @@ const PARAM_META: Record<ParamKey, { label: string; min: number; max: number; st
   cx: { label: 'Centre (across)', min: 0, max: 1, step: 0.01, hint: '0 = left, 1 = right' },
   cy: { label: 'Centre (along)', min: 0, max: 1, step: 0.01, hint: '0 = bottom, 1 = top' },
   seed: { label: 'Seed', min: 1, max: 999, step: 1, hint: 'Random seed' },
+  octaves: { label: 'Detail (octaves)', min: 1, max: 6, step: 1, hint: 'Layers of finer noise added on top. 1 = smooth swells; more = more texture.' },
+  roughness: { label: 'Roughness', min: 0.1, max: 0.9, step: 0.01, hint: 'How strong each finer layer is' },
+  warp: { label: 'Flow / warp', min: 0, max: 4, step: 0.05, hint: 'Bends the noise into swirling, flowing ribbons' },
 };
 
 const PRESET_PARAMS: Record<PresetName, ParamKey[]> = {
   wave: ['frequency', 'phaseStep'],
   standing: ['frequency', 'across', 'phaseStep'],
   ripple: ['frequency', 'phaseStep', 'falloff', 'cx', 'cy'],
+  perlin: ['frequency', 'across', 'warp', 'octaves', 'roughness', 'phaseStep', 'seed'],
+  flow: ['frequency', 'across', 'warp', 'octaves', 'roughness', 'phaseStep', 'seed'],
   noise: ['frequency', 'across', 'phaseStep', 'seed'],
   chirp: ['frequency', 'phaseStep'],
   diamond: ['frequency', 'phaseStep'],
@@ -104,6 +109,18 @@ export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }
       <Section title="Strips & relief">
         <NumberField label="Strip width / depth (mean)" value={d.pitch} min={2} max={200} step={0.5} slider length units={u} onChange={(pitch) => s.update({ pitch })} hint="Average strip width on the sheet, which becomes the average depth of the finished piece" />
         <NumberField label="Amplitude" value={d.amplitude} min={0} max={Math.max(10, d.pitch)} step={0.5} slider length units={u} onChange={(amplitude) => s.update({ amplitude })} hint="How far each cut swings from straight. Larger = deeper relief." />
+        <NumberField
+          label="Gap between strips"
+          value={d.gap}
+          min={0}
+          max={Math.max(10, d.sheet.thickness * 3)}
+          step={0.5}
+          slider
+          length
+          units={u}
+          onChange={(gap) => s.update({ gap })}
+          hint="Space between strips in the finished piece (use spacers). The pattern stays in place; gaps just leave out slices of it."
+        />
         <Select
           label="Depth alignment"
           value={d.alignment}
@@ -162,6 +179,14 @@ export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }
                 />
               );
             })}
+            {PRESET_PARAMS[d.pattern.preset].includes('seed') && (
+              <button
+                title="Generate a new random variation"
+                onClick={() => s.updateParams({ seed: 1 + Math.floor(Math.random() * 999) })}
+              >
+                🎲 New random pattern
+              </button>
+            )}
             <label className="check">
               <input type="checkbox" checked={d.pattern.params.taper} onChange={(e) => s.updateParams({ taper: e.target.checked })} />
               Taper towards the sides
