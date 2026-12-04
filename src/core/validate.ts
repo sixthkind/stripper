@@ -1,0 +1,111 @@
+import type { CutPlan, Design } from './types';
+
+export type Severity = 'error' | 'warning' | 'info';
+
+export interface Issue {
+  severity: Severity;
+  message: string;
+  /** Strip (or cut) index the issue refers to, if any. */
+  strip?: number;
+  /** y range affected, mm. */
+  yRange?: [number, number];
+}
+
+const MAX_ISSUES = 40;
+
+/** Group consecutive flagged sample indices into [start, end] y ranges. */
+function ranges(flags: boolean[], ys: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  let start = -1;
+  for (let j = 0; j <= flags.length; j++) {
+    if (j < flags.length && flags[j]) {
+      if (start < 0) start = j;
+    } else if (start >= 0) {
+      out.push([ys[start], ys[j - 1]]);
+      start = -1;
+    }
+  }
+  return out;
+}
+
+const fmt = (v: number) => v.toFixed(0);
+
+/** Radius of curvature of a cut x(y) at each sample (Infinity where straight). */
+export function curvatureRadii(x: number[], ys: number[]): number[] {
+  const r: number[] = new Array(x.length).fill(Infinity);
+  for (let j = 1; j < x.length - 1; j++) {
+    const h1 = ys[j] - ys[j - 1];
+    const h2 = ys[j + 1] - ys[j];
+    if (h1 <= 0 || h2 <= 0) continue;
+    const d1 = (x[j + 1] - x[j - 1]) / (h1 + h2);
+    const d2 = (2 * ((x[j + 1] - x[j]) / h2 - (x[j] - x[j - 1]) / h1)) / (h1 + h2);
+    if (Math.abs(d2) < 1e-12) continue;
+    r[j] = Math.pow(1 + d1 * d1, 1.5) / Math.abs(d2);
+  }
+  return r;
+}
+
+export function validate(d: Design, plan: CutPlan): Issue[] {
+  const issues: Issue[] = [];
+  const { ys, strips, cuts, layout } = plan;
+  const push = (i: Issue) => {
+    if (issues.length < MAX_ISSUES) issues.push(i);
+  };
+
+  // Strip widths.
+  for (const s of strips) {
+    const w = s.front.map((f, j) => s.back[j] - f);
+    for (const [a, b] of ranges(w.map((v) => v <= 0), ys)) {
+      push({
+        severity: 'error',
+        strip: s.index,
+        yRange: [a, b],
+        message: `Strip ${s.index + 1}: cuts cross (zero width) at y ${fmt(a)}–${fmt(b)} mm. Reduce amplitude or increase pitch.`,
+      });
+    }
+    for (const [a, b] of ranges(w.map((v) => v > 0 && v < d.minStripWidth), ys)) {
+      const minW = Math.min(...w.filter((v) => v > 0));
+      push({
+        severity: 'warning',
+        strip: s.index,
+        yRange: [a, b],
+        message: `Strip ${s.index + 1}: narrower than ${d.minStripWidth} mm (min ${minW.toFixed(1)} mm) at y ${fmt(a)}–${fmt(b)} mm.`,
+      });
+    }
+  }
+
+  // Cut curvature.
+  cuts.forEach((c, i) => {
+    if (c.kerf === 0) return; // factory edge
+    const r = curvatureRadii(c.x, ys);
+    for (const [a, b] of ranges(r.map((v) => v < d.minRadius), ys)) {
+      push({
+        severity: 'warning',
+        strip: i,
+        yRange: [a, b],
+        message: `Cut ${i}: bends tighter than ${d.minRadius} mm radius at y ${fmt(a)}–${fmt(b)} mm.`,
+      });
+    }
+  });
+
+  // Sheet size.
+  if (d.dimMode === 'sheet' && layout.requiredSheetWidth > layout.sheetWidth + 1e-6) {
+    push({
+      severity: 'error',
+      message: `Design needs a ${fmt(layout.requiredSheetWidth)} mm wide sheet but the sheet is ${fmt(layout.sheetWidth)} mm.`,
+    });
+  }
+  if (d.pitch <= 0 || d.sheet.thickness <= 0) {
+    push({ severity: 'error', message: 'Pitch and thickness must be positive.' });
+  }
+  if (d.dimMode === 'finished') {
+    const diff = layout.finishedWidth - d.finished.width;
+    if (Math.abs(diff) > 0.5) {
+      push({
+        severity: 'info',
+        message: `Finished width rounded to ${layout.stripCount} strips × ${d.sheet.thickness} mm = ${layout.finishedWidth.toFixed(1)} mm.`,
+      });
+    }
+  }
+  return issues;
+}

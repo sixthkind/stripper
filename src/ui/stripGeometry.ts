@@ -1,0 +1,184 @@
+import * as THREE from 'three';
+import type { AssembledStrip } from '../core/assembly';
+
+type V3 = [number, number, number];
+
+/**
+ * Build a strip as a BufferGeometry with two material groups:
+ *  0 = cut edges & ends (show the plywood laminations; u runs across the thickness)
+ *  1 = the two glue faces (face veneer)
+ */
+export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const t = s.x1 - s.x0;
+  const M = ys.length;
+
+  const tri = (a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, ua: number[], ub: number[], uc: number[], want: V3) => {
+    // Ensure counter-clockwise winding as seen from outside.
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const cx = ab[1] * ac[2] - ab[2] * ac[1];
+    const cy = ab[2] * ac[0] - ab[0] * ac[2];
+    const cz = ab[0] * ac[1] - ab[1] * ac[0];
+    if (cx * want[0] + cy * want[1] + cz * want[2] < 0) {
+      [b, c] = [c, b];
+      [nb, nc] = [nc, nb];
+      [ub, uc] = [uc, ub];
+    }
+    pos.push(...a, ...b, ...c);
+    nor.push(...na, ...nb, ...nc);
+    uv.push(...ua, ...ub, ...uc);
+  };
+  const quad = (p: V3[], n: V3[], u: number[][], want: V3) => {
+    tri(p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], u[2], want);
+    tri(p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want);
+  };
+
+  const faceNormal = (z: number[], j: number, sign: number): V3 => {
+    const a = Math.max(0, j - 1);
+    const b = Math.min(M - 1, j + 1);
+    const dz = z[b] - z[a];
+    const dy = ys[b] - ys[a];
+    const l = Math.hypot(dz, dy) || 1;
+    return [0, (-dz / l) * sign, (dy / l) * sign];
+  };
+
+  const geo = new THREE.BufferGeometry();
+  const ux = (x: number) => (x - s.x0) / t;
+
+  // --- group 0: front face, back face, end caps (plywood edge grain)
+  const g0 = 0;
+  for (const [z, sign] of [
+    [s.zFront, 1],
+    [s.zBack, -1],
+  ] as const) {
+    for (let j = 0; j < M - 1; j++) {
+      const n0 = faceNormal(z as number[], j, sign);
+      const n1 = faceNormal(z as number[], j + 1, sign);
+      quad(
+        [
+          [s.x0, ys[j], z[j]],
+          [s.x1, ys[j], z[j]],
+          [s.x1, ys[j + 1], z[j + 1]],
+          [s.x0, ys[j + 1], z[j + 1]],
+        ],
+        [n0, n0, n1, n1],
+        [
+          [ux(s.x0), ys[j] / 100],
+          [ux(s.x1), ys[j] / 100],
+          [ux(s.x1), ys[j + 1] / 100],
+          [ux(s.x0), ys[j + 1] / 100],
+        ],
+        [0, 0, sign],
+      );
+    }
+  }
+  for (const [j, ny] of [
+    [0, -1],
+    [M - 1, 1],
+  ] as const) {
+    const n: V3 = [0, ny, 0];
+    quad(
+      [
+        [s.x0, ys[j], s.zBack[j]],
+        [s.x1, ys[j], s.zBack[j]],
+        [s.x1, ys[j], s.zFront[j]],
+        [s.x0, ys[j], s.zFront[j]],
+      ],
+      [n, n, n, n],
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      n,
+    );
+  }
+  const g0Count = pos.length / 3;
+
+  // --- group 1: glue faces (sheet faces after rotation)
+  for (const [x, nx] of [
+    [s.x0, -1],
+    [s.x1, 1],
+  ] as const) {
+    const n: V3 = [nx, 0, 0];
+    for (let j = 0; j < M - 1; j++) {
+      quad(
+        [
+          [x, ys[j], s.zBack[j]],
+          [x, ys[j], s.zFront[j]],
+          [x, ys[j + 1], s.zFront[j + 1]],
+          [x, ys[j + 1], s.zBack[j + 1]],
+        ],
+        [n, n, n, n],
+        [
+          [s.zBack[j] / 120, ys[j] / 400],
+          [s.zFront[j] / 120, ys[j] / 400],
+          [s.zFront[j + 1] / 120, ys[j + 1] / 400],
+          [s.zBack[j + 1] / 120, ys[j + 1] / 400],
+        ],
+        n,
+      );
+    }
+  }
+  const total = pos.length / 3;
+
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.addGroup(g0, g0Count, 0);
+  geo.addGroup(g0Count, total - g0Count, 1);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/** Texture with alternating veneer plies, mapped across the strip thickness. */
+export function makePlyTexture(plies: number): THREE.Texture {
+  const n = Math.max(1, Math.round(plies));
+  const px = 16;
+  const c = document.createElement('canvas');
+  c.width = n * px;
+  c.height = 4;
+  const ctx = c.getContext('2d')!;
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i % 2 ? '#c99d62' : '#e6cc9a';
+    ctx.fillRect(i * px, 0, px, 4);
+    ctx.fillStyle = 'rgba(70,45,20,0.45)';
+    ctx.fillRect(i * px, 0, 1, 4); // glue line
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+/** Subtle face-veneer grain running along the strip. */
+export function makeGrainTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 256, 256);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * 256;
+    ctx.strokeStyle = `rgba(120,80,40,${0.04 + rnd() * 0.08})`;
+    ctx.lineWidth = 0.5 + rnd() * 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 0; y <= 256; y += 16) ctx.lineTo(x + Math.sin(y / 40 + i) * 3, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}

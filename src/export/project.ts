@@ -1,0 +1,27 @@
+import { defaultDesign } from '../core/defaults';
+import type { Design } from '../core/types';
+
+const VERSION = 1;
+
+export function serializeDesign(d: Design): string {
+  return JSON.stringify({ app: 'stripart', version: VERSION, design: d }, null, 2);
+}
+
+/** Parse a saved project, filling any fields missing from older files with defaults. */
+export function parseDesign(text: string): Design {
+  const raw = JSON.parse(text);
+  const src = raw && typeof raw === 'object' && 'design' in raw ? raw.design : raw;
+  if (!src || typeof src !== 'object') throw new Error('Not a strip art project file');
+  const base = defaultDesign();
+  return {
+    ...base,
+    ...src,
+    sheet: { ...base.sheet, ...(src.sheet ?? {}) },
+    finished: { ...base.finished, ...(src.finished ?? {}) },
+    pattern: {
+      ...base.pattern,
+      ...(src.pattern ?? {}),
+      params: { ...base.pattern.params, ...(src.pattern?.params ?? {}) },
+    },
+  };
+}

@@ -1,0 +1,74 @@
+import { create } from 'zustand';
+import { defaultDesign } from '../core/defaults';
+import { parseDesign, serializeDesign } from '../export/project';
+import type { Design, PatternConfig, PresetParams } from '../core/types';
+
+export type View = '3d' | 'template' | 'split';
+
+interface State {
+  design: Design;
+  view: View;
+  hoverStrip: number | null;
+  selectedKey: string | null;
+  setDesign: (d: Design) => void;
+  update: (patch: Partial<Design>) => void;
+  updateSheet: (patch: Partial<Design['sheet']>) => void;
+  updateFinished: (patch: Partial<Design['finished']>) => void;
+  updatePattern: (patch: Partial<PatternConfig>) => void;
+  updateParams: (patch: Partial<PresetParams>) => void;
+  setView: (v: View) => void;
+  setHoverStrip: (i: number | null) => void;
+  setSelectedKey: (id: string | null) => void;
+  reset: () => void;
+}
+
+const STORAGE_KEY = 'stripart.design';
+
+function loadSaved(): Design {
+  try {
+    const s = localStorage.getItem(STORAGE_KEY);
+    if (s) return parseDesign(s);
+  } catch {
+    /* storage unavailable or corrupt: fall back to defaults */
+  }
+  return defaultDesign();
+}
+
+export const useStore = create<State>((set) => ({
+  design: loadSaved(),
+  view: '3d',
+  hoverStrip: null,
+  selectedKey: null,
+  setDesign: (design) => set({ design }),
+  update: (patch) => set((s) => ({ design: { ...s.design, ...patch } })),
+  updateSheet: (patch) => set((s) => ({ design: { ...s.design, sheet: { ...s.design.sheet, ...patch } } })),
+  updateFinished: (patch) =>
+    set((s) => ({ design: { ...s.design, finished: { ...s.design.finished, ...patch } } })),
+  updatePattern: (patch) =>
+    set((s) => ({ design: { ...s.design, pattern: { ...s.design.pattern, ...patch } } })),
+  updateParams: (patch) =>
+    set((s) => ({
+      design: {
+        ...s.design,
+        pattern: { ...s.design.pattern, params: { ...s.design.pattern.params, ...patch } },
+      },
+    })),
+  setView: (view) => set({ view }),
+  setHoverStrip: (hoverStrip) => set({ hoverStrip }),
+  setSelectedKey: (selectedKey) => set({ selectedKey }),
+  reset: () => set({ design: defaultDesign(), selectedKey: null }),
+}));
+
+// Autosave (debounced). Storage is a convenience only; failures are ignored.
+let timer: ReturnType<typeof setTimeout> | undefined;
+useStore.subscribe((s, prev) => {
+  if (s.design === prev.design) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeDesign(s.design));
+    } catch {
+      /* ignore */
+    }
+  }, 400);
+});

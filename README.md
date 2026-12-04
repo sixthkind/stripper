@@ -1,5 +1,55 @@
 # Strip art generator
 
-This project generates a 3d model of wooden strip projects
+A design tool for plywood strip art. You cut a sheet of plywood into strips along a series of curves, rotate every strip 90°, and glue the strips face to face to make a 3D relief.
 
-It is designed to help visualize and plan woodworking projects that involve creating objects from wooden strips.
+Each cut forms the back edge of one strip and the front edge of the next, so the curves appear on both the front and the back of the finished piece. In the finished piece:
+
+- **width** is the number of strips × the plywood thickness
+- **height** is the length of the strips
+- **depth / relief** comes from how each strip's width changes along its length.
+
+## Running
+
+```bash
+npm install
+npm run dev     # http://localhost:5173
+npm test        # geometry / export tests
+npm run build
+```
+
+## Features
+
+- **3D model** of the assembled piece, with plywood laminations, adjustable raking light, a wall with shadows, and orbit controls.
+- **Template view**: the sheet with every cut to scale. It shows:
+  - the strip numbers
+  - a `<` chevron pointing to the edge that faces front
+  - alignment lines A/B to draw across the sheet before cutting.
+
+  Hovering a strip highlights it in both views. Use **Split** to see the model and the template together.
+- **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
+- **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
+- **Depth alignment**:
+  - flat back (for wall mounting)
+  - flat front
+  - centred
+  - follow the cut pattern.
+- **Patterns**:
+  - presets: travelling wave, standing wave, ripple, noise, accelerating twist, diamond
+  - **hand-drawn** key curves, interpolated across the stack
+  - an **image** heightmap, where brightness sets the relief.
+- **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
+- **Export**:
+  - a true-scale **SVG** in mm, for a laser, CNC or plotter
+  - a **tiled PDF** (A4 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.
+- **Save / Open** the project as JSON. The app also autosaves in the browser.
+
+## Code layout
+
+- `src/core`: pure geometry, which has tests.
+  - `dimensions`: works out the layout
+  - `cuts`: the cut curves and strips
+  - `assembly`: places the strips in 3D
+  - `validate`
+  - `patterns/*`
+- `src/export`: one set of template primitives (`template.ts`) is rendered to the screen, to SVG and to PDF, so they always match.
+- `src/ui`: the React, three.js and zustand front end.
