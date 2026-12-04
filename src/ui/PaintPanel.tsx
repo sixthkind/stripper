@@ -1,0 +1,175 @@
+import { useStore } from '../state/store';
+import { gradientAt, PALETTES } from '../core/paint';
+import type { GradientDirection, Paint, PaintFinish, PaintMode, PaintTarget } from '../core/types';
+import { NumberField, Segmented, Select } from './fields';
+
+const MODES: { value: PaintMode; label: string; hint: string }[] = [
+  { value: 'natural', label: 'Natural wood', hint: 'Unfinished plywood' },
+  { value: 'solid', label: 'Solid colour', hint: 'Every strip the same colour' },
+  { value: 'alternate', label: 'Two-colour alternate', hint: 'Two colours swap from strip to strip' },
+  { value: 'gradient', label: 'Gradient', hint: 'Blend smoothly or in steps between colour stops' },
+  { value: 'palette', label: 'Palette repeat', hint: 'Cycle through a list of colours in order' },
+  { value: 'random', label: 'Random from palette', hint: 'Each strip picks a colour from the palette (no two neighbours alike)' },
+];
+
+/** How many colour slots each mode uses: [min, max]. */
+const SLOTS: Record<PaintMode, [number, number]> = {
+  natural: [0, 0],
+  solid: [1, 1],
+  alternate: [2, 2],
+  gradient: [2, 8],
+  palette: [2, 12],
+  random: [2, 12],
+};
+
+const FILL = ['#1f3b57', '#e8b04a', '#c8553d', '#f2ece0'];
+/** Pad a colour list up to `min` entries without repeating what's already there. */
+function pad(colors: string[], min: number): string[] {
+  const out = [...colors];
+  for (let i = 0; out.length < min; i++) out.push(FILL[(colors.length + i) % FILL.length]);
+  return out;
+}
+
+function Preview({ paint }: { paint: Paint }) {
+  const cols = paint.colors;
+  if (paint.mode === 'gradient') {
+    const stops = Array.from({ length: 11 }, (_, i) => `${gradientAt(cols, i / 10)} ${i * 10}%`).join(', ');
+    return <div className="paint-preview" style={{ background: `linear-gradient(90deg, ${stops})` }} />;
+  }
+  return null;
+}
+
+export function PaintPanel({ stripCount }: { stripCount: number }) {
+  const paint = useStore((s) => s.design.paint);
+  const gap = useStore((s) => s.design.gap);
+  const update = useStore((s) => s.updatePaint);
+  const mode = paint.mode;
+  const [minSlots, maxSlots] = SLOTS[mode];
+
+  // Make sure the mode has enough colours to work with.
+  const colors = pad(paint.colors, minSlots);
+  const shown = colors.slice(0, maxSlots);
+  const setColor = (i: number, hex: string) => {
+    const next = [...colors];
+    next[i] = hex;
+    update({ colors: next });
+  };
+
+  return (
+    <>
+      <Select
+        label="Paint scheme"
+        value={mode}
+        onChange={(m) => update({ mode: m, colors: pad(paint.colors, SLOTS[m][0]) })}
+        options={MODES.map((m) => ({ value: m.value, label: m.label }))}
+      />
+      <p className="hint">{MODES.find((m) => m.value === mode)?.hint}</p>
+
+      {mode !== 'natural' && (
+        <>
+          <div className="swatches">
+            {shown.map((c, i) => (
+              <span key={i} className="swatch-edit">
+                <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} title={c} />
+                {shown.length > minSlots && (
+                  <button className="x" title="Remove colour" onClick={() => update({ colors: colors.filter((_, j) => j !== i) })}>
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+            {shown.length < maxSlots && (
+              <button title="Add colour" onClick={() => update({ colors: [...shown, shown[shown.length - 1] ?? '#ffffff'] })}>
+                +
+              </button>
+            )}
+            {shown.length > 1 && (
+              <button title="Reverse colour order" onClick={() => update({ colors: [...shown].reverse() })}>
+                ⇄
+              </button>
+            )}
+          </div>
+          <Preview paint={{ ...paint, colors: shown }} />
+
+          {maxSlots > 2 && (
+            <Select
+              label="Start from palette"
+              value=""
+              onChange={(name) => name && update({ colors: [...PALETTES[name]] })}
+              options={[{ value: '', label: 'Choose…' }, ...Object.keys(PALETTES).map((k) => ({ value: k, label: k }))]}
+            />
+          )}
+
+          {mode === 'gradient' && (
+            <>
+              <Select<GradientDirection>
+                label="Direction"
+                value={paint.direction}
+                onChange={(direction) => update({ direction })}
+                options={[
+                  { value: 'across', label: 'Across strips (one shade per strip)' },
+                  { value: 'along', label: 'Along strips (bottom → top)' },
+                  { value: 'diagonal', label: 'Diagonal' },
+                ]}
+              />
+              <NumberField
+                label="Steps (0 = smooth)"
+                value={paint.steps}
+                min={0}
+                max={Math.max(12, Math.min(stripCount, 30))}
+                step={1}
+                slider
+                onChange={(v) => update({ steps: Math.round(v) })}
+                hint="Quantise the gradient into a few distinct colours, so you only need to mix that many batches of paint"
+              />
+            </>
+          )}
+
+          {(mode === 'alternate' || mode === 'palette' || mode === 'random') && (
+            <NumberField
+              label="Strips per colour band"
+              value={paint.band}
+              min={1}
+              max={Math.max(2, Math.min(12, stripCount))}
+              step={1}
+              slider
+              onChange={(v) => update({ band: Math.max(1, Math.round(v)) })}
+            />
+          )}
+
+          {mode === 'random' && (
+            <button onClick={() => update({ seed: 1 + Math.floor(Math.random() * 9999) })}>🎲 Shuffle colours</button>
+          )}
+
+          <Select<PaintTarget>
+            label="Paint which surfaces"
+            value={paint.target}
+            onChange={(target) => update({ target })}
+            options={[
+              { value: 'front', label: 'Front edges (the visible relief)' },
+              { value: 'sides', label: 'Side faces (show through gaps / at angles)' },
+              { value: 'all', label: 'Whole strip' },
+            ]}
+          />
+          {paint.target === 'sides' && gap === 0 && (
+            <p className="hint">Side faces are glued together unless you add a gap between strips. Without one, the colour only shows at the outer edges.</p>
+          )}
+          <div className="row">
+            <Segmented<PaintFinish>
+              value={paint.finish}
+              onChange={(finish) => update({ finish })}
+              options={[
+                { value: 'matte', label: 'Matte' },
+                { value: 'satin', label: 'Satin' },
+                { value: 'gloss', label: 'Gloss' },
+              ]}
+            />
+            <label className="check" title="Translucent: plywood layers and grain show through the colour">
+              <input type="checkbox" checked={paint.stain} onChange={(e) => update({ stain: e.target.checked })} /> Stain
+            </label>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

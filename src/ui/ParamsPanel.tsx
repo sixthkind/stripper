@@ -5,6 +5,7 @@ import type { CutPlan, PresetName, PresetParams } from '../core/types';
 import type { Issue } from '../core/validate';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
 import { KeyframeEditor } from './KeyframeEditor';
+import { PaintPanel } from './PaintPanel';
 import { heightmapThumb, loadHeightmap } from './loadImage';
 
 type ParamKey = Exclude<keyof PresetParams, 'taper'>;
@@ -239,6 +240,10 @@ export function ParamsPanel({ plan, issues }: { plan: CutPlan; issues: Issue[] }
             </div>
           </div>
         )}
+      </Section>
+
+      <Section title="Paint" open={d.paint.mode !== 'natural'}>
+        <PaintPanel stripCount={L.stripCount} />
       </Section>
 
       <Section title={`Checks${issues.length ? ` (${issues.length})` : ''}`}>

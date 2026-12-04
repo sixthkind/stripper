@@ -3,55 +3,109 @@ import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { Assembly, AssembledStrip } from '../core/assembly';
-import { buildStripGeometry, makeGrainTexture, makePlyTexture } from './stripGeometry';
+import { buildStripGeometry, GROUP, makeGrainTexture, makePlyTexture, type StripFace } from './stripGeometry';
+import { mixHex, paintAt } from '../core/paint';
+import type { Paint } from '../core/types';
 
 interface Props {
   assembly: Assembly;
   plies: number;
+  paint: Paint;
   hoverStrip: number | null;
   onHover: (i: number | null) => void;
 }
 
+/** Natural face-veneer tones, varied per strip so the stack reads as separate pieces. */
 const TONES = ['#d8b986', '#cfae7a', '#dcc090', '#d3b37f'];
+const ROUGHNESS: Record<Paint['finish'], number> = { matte: 0.92, satin: 0.55, gloss: 0.22 };
+
+type V3 = [number, number, number];
+const linCache = new Map<string, V3>();
+/** #rrggbb → linear RGB for vertex colours (cached). */
+function lin(hex: string): V3 {
+  let v = linCache.get(hex);
+  if (!v) {
+    const c = new THREE.Color(hex);
+    v = [c.r, c.g, c.b];
+    linCache.set(hex, v);
+  }
+  return v;
+}
+
+/** The six shared materials; colour comes from vertex colours. */
+interface MaterialSet {
+  ply: THREE.MeshStandardMaterial;
+  grain: THREE.MeshStandardMaterial;
+  paint: THREE.MeshStandardMaterial;
+}
+
+function makeMaterials(plyTex: THREE.Texture, grain: THREE.Texture, finish: Paint['finish'], hover: boolean): MaterialSet {
+  const emissive = hover ? '#7a5200' : '#000000';
+  return {
+    ply: new THREE.MeshStandardMaterial({ map: plyTex, roughness: 0.85, vertexColors: true, emissive }),
+    grain: new THREE.MeshStandardMaterial({ map: grain, roughness: 0.75, vertexColors: true, emissive }),
+    paint: new THREE.MeshStandardMaterial({ roughness: ROUGHNESS[finish], metalness: 0, vertexColors: true, emissive }),
+  };
+}
+
+/** Which faces the current paint scheme covers. */
+function paintedFaces(p: Paint): Record<StripFace, boolean> {
+  const on = p.mode !== 'natural';
+  const all = on && p.target === 'all';
+  return {
+    front: on && (p.target === 'front' || all),
+    back: all,
+    cap: all,
+    side: on && (p.target === 'sides' || all),
+  };
+}
 
 function StripMesh({
   strip,
   ys,
-  plyMat,
-  hoverPlyMat,
-  grain,
-  hovered,
+  count,
+  paint,
+  mats,
   onHover,
 }: {
   strip: AssembledStrip;
   ys: number[];
-  plyMat: THREE.Material;
-  hoverPlyMat: THREE.Material;
-  grain: THREE.Texture;
-  hovered: boolean;
+  count: number;
+  paint: Paint;
+  mats: MaterialSet;
   onHover: (i: number | null) => void;
 }) {
-  const geo = useMemo(() => buildStripGeometry(strip, ys), [strip, ys]);
+  const painted = useMemo(() => paintedFaces(paint), [paint]);
+  const geo = useMemo(() => {
+    const L = ys[ys.length - 1] || 1;
+    const tone = lin(TONES[strip.index % TONES.length]);
+    const colorAt = (face: StripFace, y: number): V3 => {
+      if (painted[face]) {
+        const hex = paintAt(paint, strip.index, count, y / L);
+        if (hex) {
+          // A stain tints the wood rather than hiding it; lift it so the grain stays visible.
+          return lin(paint.stain ? mixHex(hex, '#ffffff', 0.2) : hex);
+        }
+      }
+      return face === 'side' ? tone : [1, 1, 1];
+    };
+    return buildStripGeometry(strip, ys, colorAt);
+  }, [strip, ys, count, paint, painted]);
   useEffect(() => () => geo.dispose(), [geo]);
-  const faceMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: TONES[strip.index % TONES.length],
-        map: grain,
-        roughness: 0.75,
-      }),
-    [strip.index, grain],
-  );
-  useEffect(() => () => faceMat.dispose(), [faceMat]);
-  useEffect(() => {
-    faceMat.emissive.set(hovered ? '#6a4a00' : '#000000');
-  }, [hovered, faceMat]);
-  const mats = useMemo(() => [hovered ? hoverPlyMat : plyMat, faceMat], [hovered, plyMat, hoverPlyMat, faceMat]);
+
+  const material = useMemo(() => {
+    const coat = (face: StripFace, wood: THREE.Material) => (painted[face] && !paint.stain ? mats.paint : wood);
+    const m: THREE.Material[] = [];
+    m[GROUP.front] = coat('front', mats.ply);
+    m[GROUP.backCaps] = coat('back', mats.ply);
+    m[GROUP.sides] = coat('side', mats.grain);
+    return m;
+  }, [painted, paint.stain, mats]);
 
   return (
     <mesh
       geometry={geo}
-      material={mats}
+      material={material}
       castShadow
       receiveShadow
       onPointerOver={(e) => {
@@ -82,7 +136,7 @@ function FitCamera({ size, fitKey }: { size: number; fitKey: string }) {
   return null;
 }
 
-export function Model3D({ assembly, plies, hoverStrip, onHover }: Props) {
+export function Model3D({ assembly, plies, paint, hoverStrip, onHover }: Props) {
   const [azimuth, setAzimuth] = useState(115);
   const [elevation, setElevation] = useState(30);
   const [wall, setWall] = useState(true);
@@ -90,15 +144,14 @@ export function Model3D({ assembly, plies, hoverStrip, onHover }: Props) {
 
   const plyTex = useMemo(() => makePlyTexture(plies), [plies]);
   const grain = useMemo(() => makeGrainTexture(), []);
-  const plyMat = useMemo(() => new THREE.MeshStandardMaterial({ map: plyTex, roughness: 0.85 }), [plyTex]);
-  const hoverPlyMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: plyTex, roughness: 0.85, emissive: '#7a5200' }),
-    [plyTex],
+  const mats = useMemo(() => makeMaterials(plyTex, grain, paint.finish, false), [plyTex, grain, paint.finish]);
+  const hoverMats = useMemo(() => makeMaterials(plyTex, grain, paint.finish, true), [plyTex, grain, paint.finish]);
+  useEffect(
+    () => () => {
+      for (const set of [mats, hoverMats]) Object.values(set).forEach((m) => m.dispose());
+    },
+    [mats, hoverMats],
   );
-  useEffect(() => () => {
-    plyMat.dispose();
-    hoverPlyMat.dispose();
-  }, [plyMat, hoverPlyMat]);
 
   const { min, max } = assembly.bounds;
   const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
@@ -142,10 +195,9 @@ export function Model3D({ assembly, plies, hoverStrip, onHover }: Props) {
               key={s.index}
               strip={s}
               ys={assembly.ys}
-              plyMat={plyMat}
-              hoverPlyMat={hoverPlyMat}
-              grain={grain}
-              hovered={hoverStrip === s.index}
+              count={assembly.strips.length}
+              paint={paint}
+              mats={hoverStrip === s.index ? hoverMats : mats}
               onHover={onHover}
             />
           ))}

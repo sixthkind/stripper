@@ -1,6 +1,20 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Design } from './types';
+import type { Design, Paint } from './types';
+
+export function defaultPaint(): Paint {
+  return {
+    mode: 'natural',
+    colors: ['#1f3b57', '#e8b04a', '#c8553d'],
+    target: 'front',
+    direction: 'across',
+    steps: 0,
+    band: 1,
+    seed: 1,
+    stain: false,
+    finish: 'satin',
+  };
+}
 
 export function defaultDesign(): Design {
   return {
@@ -18,6 +32,7 @@ export function defaultDesign(): Design {
     plies: 9,
     samples: 160,
     alignment: 'back',
+    paint: defaultPaint(),
     pattern: {
       kind: 'preset',
       preset: 'wave',

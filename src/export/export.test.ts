@@ -38,6 +38,18 @@ describe('exports', () => {
     if (OUT) writeFileSync(`${OUT}/template.pdf`, Buffer.from(doc.output('arraybuffer')));
   });
 
+  it('A3 needs fewer pages than A4 and has A3-sized pages', () => {
+    const o = { margin: 10, overlap: 10 };
+    const a4 = planTiles(t.view.w, t.view.h, { ...o, paper: 'a4' });
+    const a3 = planTiles(t.view.w, t.view.h, { ...o, paper: 'a3' });
+    expect(a3.cols * a3.rows).toBeLessThan(a4.cols * a4.rows);
+    const doc = buildTiledPdf(t, { ...o, paper: 'a3' }, 'Test');
+    expect(doc.getNumberOfPages()).toBe(a3.cols * a3.rows + 1);
+    const sz = doc.internal.pageSize;
+    expect(Math.round(Math.min(sz.getWidth(), sz.getHeight()))).toBe(297);
+    expect(Math.round(Math.max(sz.getWidth(), sz.getHeight()))).toBe(420);
+  });
+
   it('project round-trips and fills missing fields', () => {
     expect(parseDesign(serializeDesign(d))).toEqual(d);
     const partial = parseDesign(JSON.stringify({ pitch: 55 }));

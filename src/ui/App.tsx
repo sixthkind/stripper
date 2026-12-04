@@ -74,6 +74,7 @@ export function App() {
         </button>
         <select value={paper} onChange={(e) => setPaper(e.target.value as PaperSize)} title="Paper size for tiled PDF">
           <option value="a4">A4</option>
+          <option value="a3">A3</option>
           <option value="letter">Letter</option>
         </select>
         <button onClick={exportPdf} title="1:1 template tiled across printer pages">
@@ -102,7 +103,7 @@ export function App() {
       <ParamsPanel plan={plan} issues={issues} />
       <main className={`views ${view}`}>
         {view !== 'template' && (
-          <Model3D assembly={assembly} plies={design.plies} hoverStrip={hoverStrip} onHover={setHoverStrip} />
+          <Model3D assembly={assembly} plies={design.plies} paint={design.paint} hoverStrip={hoverStrip} onHover={setHoverStrip} />
         )}
         {view !== '3d' && <TemplateView drawing={screenTemplate} hoverStrip={hoverStrip} onHover={setHoverStrip} />}
       </main>

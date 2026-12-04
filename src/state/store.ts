@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { defaultDesign } from '../core/defaults';
 import { parseDesign, serializeDesign } from '../export/project';
-import type { Design, PatternConfig, PresetParams } from '../core/types';
+import type { Design, Paint, PatternConfig, PresetParams } from '../core/types';
 
 export type View = '3d' | 'template' | 'split';
 
@@ -16,6 +16,7 @@ interface State {
   updateFinished: (patch: Partial<Design['finished']>) => void;
   updatePattern: (patch: Partial<PatternConfig>) => void;
   updateParams: (patch: Partial<PresetParams>) => void;
+  updatePaint: (patch: Partial<Paint>) => void;
   setView: (v: View) => void;
   setHoverStrip: (i: number | null) => void;
   setSelectedKey: (id: string | null) => void;
@@ -53,6 +54,7 @@ export const useStore = create<State>((set) => ({
         pattern: { ...s.design.pattern, params: { ...s.design.pattern.params, ...patch } },
       },
     })),
+  updatePaint: (patch) => set((s) => ({ design: { ...s.design, paint: { ...s.design.paint, ...patch } } })),
   setView: (view) => set({ view }),
   setHoverStrip: (hoverStrip) => set({ hoverStrip }),
   setSelectedKey: (selectedKey) => set({ selectedKey }),

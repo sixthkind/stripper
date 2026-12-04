@@ -19,12 +19,16 @@ function primToSvg(p: Prim, hover: number | null): string {
     let style = STYLE[p.cls];
     let attrs = '';
     if (p.cls === 'strip' && p.strip !== undefined) {
-      const fill = p.strip === hover ? '#ffd76a' : p.strip % 2 ? '#efe2c6' : '#f7eedb';
-      style = `${style};fill:${fill}`;
+      const fill = p.strip === hover ? '#ffd76a' : p.fill ?? (p.strip % 2 ? '#efe2c6' : '#f7eedb');
+      const op = p.fill && p.strip !== hover ? ';fill-opacity:0.45' : '';
+      style = `${style};fill:${fill}${op}`;
       attrs = ` data-strip="${p.strip}"`;
     }
     const tag = p.closed ? 'polygon' : 'polyline';
     return `<${tag} points="${pts}" style="${style}"${attrs}/>`;
+  }
+  if (p.k === 'swatch') {
+    return `<rect x="${p.x}" y="${p.y}" width="${p.size}" height="${p.size}" style="fill:${p.fill};stroke:#222;stroke-width:0.2"/>`;
   }
   return `<text x="${p.x}" y="${p.y}" font-size="${p.size}" text-anchor="${p.anchor}" style="${STYLE[p.cls]}">${esc(p.text)}</text>`;
 }
@@ -39,8 +43,8 @@ export function templateToSvg(t: TemplateDrawing, opts: { trueScale: boolean; ho
   const groups: Record<string, string[]> = { base: [], cuts: [], marks: [], labels: [] };
   for (const p of t.prims) {
     const svg = primToSvg(p, opts.hover ?? null);
-    if (p.cls === 'cut' || p.cls === 'kerf') groups.cuts.push(svg);
-    else if (p.cls === 'label' || p.cls === 'note') groups.labels.push(svg);
+    if (p.k !== 'swatch' && (p.cls === 'cut' || p.cls === 'kerf')) groups.cuts.push(svg);
+    else if (p.k === 'swatch' || p.cls === 'label' || p.cls === 'note') groups.labels.push(svg);
     else if (p.cls === 'mark' || p.cls === 'reg') groups.marks.push(svg);
     else groups.base.push(svg);
   }

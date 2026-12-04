@@ -15,6 +15,28 @@ export type Alignment = 'back' | 'front' | 'center' | 'sheet';
 export type PatternKind = 'preset' | 'keyframes' | 'heightmap';
 export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'noise' | 'chirp' | 'diamond';
 
+export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random';
+/** Which surfaces get painted: the visible front edge, the glue faces (seen through gaps), or everything. */
+export type PaintTarget = 'front' | 'sides' | 'all';
+export type GradientDirection = 'across' | 'along' | 'diagonal';
+export type PaintFinish = 'matte' | 'satin' | 'gloss';
+
+export interface Paint {
+  mode: PaintMode;
+  /** Colours as #rrggbb. solid: [0]; alternate: [0],[1]; gradient: stops; palette/random: the set. */
+  colors: string[];
+  target: PaintTarget;
+  direction: GradientDirection;
+  /** Quantise gradients into this many bands (0 = smooth). Handy for mixing discrete batches. */
+  steps: number;
+  /** Strips per colour band for alternate / palette. */
+  band: number;
+  seed: number;
+  /** Translucent stain: wood grain and plies show through the colour. */
+  stain: boolean;
+  finish: PaintFinish;
+}
+
 export interface PresetParams {
   /** Wave cycles along the strip length. */
   frequency: number;
@@ -101,6 +123,7 @@ export interface Design {
   samples: number;
   alignment: Alignment;
   pattern: PatternConfig;
+  paint: Paint;
 }
 
 export interface Layout {

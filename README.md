@@ -40,10 +40,19 @@ npm run build
   - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
   - **hand-drawn** key curves, interpolated across the stack
   - an **image** heightmap, where brightness sets the relief.
+- **Paint**: colour the strips with one of these schemes:
+  - natural wood
+  - solid colour
+  - two-colour alternate
+  - gradient: across the strips, along them, or diagonal; smooth or in a set number of steps
+  - palette repeat
+  - random from a palette, with no two neighbours alike.
+
+  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. There are starter palettes. The template puts a colour swatch on each strip and lists which strips get which colour, so you can paint in batches.
 - **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
 - **Export**:
   - a true-scale **SVG** in mm, for a laser, CNC or plotter
-  - a **tiled PDF** (A4 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.
+  - a **tiled PDF** (A4, A3 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.
 - **Save / Open** the project as JSON. The app also autosaves in the browser.
 
 ## Code layout

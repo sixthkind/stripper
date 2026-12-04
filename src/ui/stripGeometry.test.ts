@@ -13,7 +13,8 @@ describe('strip geometry', () => {
         const g = buildStripGeometry(s, asm.ys);
         const p = g.getAttribute('position').array;
         const n = g.getAttribute('normal').array;
-        expect(g.groups.length).toBe(2);
+        expect(g.groups.length).toBe(3);
+        expect(g.getAttribute('color').count).toBe(g.getAttribute('position').count);
         let bad = 0;
         for (let i = 0; i < p.length; i += 9) {
           const ab = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];

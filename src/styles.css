@@ -102,3 +102,10 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto 50vh auto; grid-template-areas: 'top' 'views' 'panel'; }
   .views.split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.swatch-edit { position: relative; display: inline-flex; }
+.swatch-edit input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.swatch-edit .x { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; padding: 0; line-height: 14px; font-size: 11px; border-radius: 50%; display: none; }
+.swatch-edit:hover .x { display: block; }
+.paint-preview { height: 14px; border-radius: 4px; border: 1px solid var(--line); }

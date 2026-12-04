@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
 import type { Prim, PrimClass, TemplateDrawing } from './template';
+import { hexToRgb } from '../core/paint';
 
-export type PaperSize = 'a4' | 'letter';
+export type PaperSize = 'a4' | 'a3' | 'letter';
 
 export interface TileOptions {
   paper: PaperSize;
@@ -13,6 +14,7 @@ export interface TileOptions {
 
 const PAPER: Record<PaperSize, [number, number]> = {
   a4: [210, 297],
+  a3: [297, 420],
   letter: [215.9, 279.4],
 };
 
@@ -57,6 +59,15 @@ export function planTiles(width: number, height: number, o: TileOptions): TileGr
 }
 
 function drawPrim(doc: jsPDF, p: Prim, ox: number, oy: number, scale: number): void {
+  if (p.k === 'swatch') {
+    const [r, g, b] = hexToRgb(p.fill).map((v) => Math.round(v * 255));
+    doc.setFillColor(r, g, b);
+    doc.setDrawColor(30);
+    doc.setLineWidth(0.2);
+    doc.setLineDashPattern([], 0);
+    doc.rect(ox + p.x * scale, oy + p.y * scale, p.size * scale, p.size * scale, 'FD');
+    return;
+  }
   if (p.k === 'poly') {
     if (p.cls === 'strip' || p.pts.length < 2) return;
     const c = COLORS[p.cls] ?? COLORS.mark!;
@@ -78,6 +89,7 @@ function drawPrim(doc: jsPDF, p: Prim, ox: number, oy: number, scale: number): v
 }
 
 function primBBox(p: Prim): [number, number, number, number] {
+  if (p.k === 'swatch') return [p.x, p.y, p.x + p.size, p.y + p.size];
   if (p.k === 'text') {
     const w = p.text.length * p.size * 0.6;
     return [p.x - w, p.y - p.size, p.x + w, p.y + p.size];

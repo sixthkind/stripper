@@ -1,4 +1,5 @@
 import type { CutPlan, Design } from '../core/types';
+import { formatRanges, paintAt, paintSchedule, TARGET_LABEL } from '../core/paint';
 
 /**
  * Template drawing primitives in sheet millimetres with y pointing DOWN
@@ -9,7 +10,9 @@ import type { CutPlan, Design } from '../core/types';
 export type PrimClass = 'sheet' | 'strip' | 'cut' | 'kerf' | 'reg' | 'mark' | 'label' | 'note';
 
 export type Prim =
-  | { k: 'poly'; pts: [number, number][]; closed?: boolean; cls: PrimClass; strip?: number }
+  | { k: 'poly'; pts: [number, number][]; closed?: boolean; cls: PrimClass; strip?: number; fill?: string }
+  /** Filled colour square (paint swatch), top-left at x, y. */
+  | { k: 'swatch'; x: number; y: number; size: number; fill: string }
   | { k: 'text'; x: number; y: number; size: number; text: string; cls: PrimClass; anchor: 'start' | 'middle' | 'end' };
 
 export interface TemplateDrawing {
@@ -36,6 +39,9 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   const L = layout.sheetLength;
   const Y = (y: number) => r2(L - y);
   const prims: Prim[] = [];
+  const n = strips.length;
+  const paint = d.paint;
+  const painted = paint.mode !== 'natural';
 
   prims.push({
     k: 'poly',
@@ -54,7 +60,8 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
       const pts: [number, number][] = [];
       s.front.forEach((x, j) => pts.push([r2(x), Y(ys[j])]));
       for (let j = s.back.length - 1; j >= 0; j--) pts.push([r2(s.back[j]), Y(ys[j])]);
-      prims.push({ k: 'poly', cls: 'strip', closed: true, pts, strip: s.index });
+      const fill = painted ? paintAt(paint, s.index, n, 0.5) ?? undefined : undefined;
+      prims.push({ k: 'poly', cls: 'strip', closed: true, pts, strip: s.index, fill });
     }
   }
 
@@ -91,6 +98,15 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
       const cx = (s.front[j] + s.back[j]) / 2;
       const cy = Y(ys[j]);
       prims.push({ k: 'text', cls: 'label', x: r2(cx), y: r2(cy + size * 0.35), size, text: String(s.index + 1), anchor: 'middle' });
+      if (painted) {
+        // Paint swatch to the right of the number (colour at this height on the strip).
+        const hex = paintAt(paint, s.index, n, L > 0 ? ys[j] / L : 0);
+        if (hex) {
+          const digits = String(s.index + 1).length;
+          const sw = size * 0.7;
+          prims.push({ k: 'swatch', x: r2(cx + size * 0.35 * digits + size * 0.2), y: r2(cy - sw / 2), size: r2(sw), fill: hex });
+        }
+      }
       // Chevron "<" towards the front edge, placed left of the number.
       const ax = cx - size * 0.9;
       const h = size * 0.35;
@@ -139,10 +155,45 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   }
   prims.push({ k: 'text', cls: 'note', x: 102, y: sb + 2, size: 4, text: '100 mm', anchor: 'start' });
 
+  // Paint schedule: which strips get which colour, so they can be painted in batches.
+  let bottom = sb + 6;
+  if (painted) {
+    const lineH = 6;
+    let y = sb + 12;
+    const finish = `${paint.stain ? 'stain' : 'paint'}, ${paint.finish}`;
+    const head = (text: string) => {
+      prims.push({ k: 'text', cls: 'note', x: 0, y, size: 4.5, text, anchor: 'start' });
+      y += lineH;
+    };
+    const entry = (hex: string, text: string) => {
+      prims.push({ k: 'swatch', x: 0, y: y - 3.6, size: 4.5, fill: hex });
+      prims.push({ k: 'text', cls: 'note', x: 7, y, size: 4, text, anchor: 'start' });
+      y += lineH;
+    };
+    const smoothGradient = paint.mode === 'gradient' && Math.round(paint.steps) < 2;
+    const schedule = smoothGradient ? null : paintSchedule(paint, n);
+    if (schedule) {
+      head(`Colour schedule (${TARGET_LABEL[paint.target]}, ${finish}):`);
+      const MAX = 16;
+      schedule.slice(0, MAX).forEach((e) => entry(e.color, `${e.color.toUpperCase()}: strips ${formatRanges(e.strips)}`));
+      if (schedule.length > MAX) head(`…and ${schedule.length - MAX} more colours (see swatches on each strip).`);
+    } else {
+      const where =
+        paint.direction === 'across'
+          ? 'across the strips, one shade per strip'
+          : paint.direction === 'along'
+            ? 'along each strip, bottom to top'
+            : 'diagonally: across the strips and along each one';
+      head(`Gradient ${where} (${TARGET_LABEL[paint.target]}, ${finish}). Swatches on each strip show its colour at that height. Stops:`);
+      paint.colors.forEach((c, i) => entry(c, `${i + 1}. ${c.toUpperCase()}`));
+    }
+    bottom = y;
+  }
+
   return {
     prims,
     width: W,
     height: L,
-    view: { x: -12, y: -12, w: Math.max(W, 260) + 20, h: L + 40 },
+    view: { x: -12, y: -12, w: Math.max(W, 260) + 20, h: Math.max(L + 40, bottom + 6 + 12) },
   };
 }

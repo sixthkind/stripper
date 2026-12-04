@@ -3,19 +3,42 @@ import type { AssembledStrip } from '../core/assembly';
 
 type V3 = [number, number, number];
 
+/** Which surface of a strip a triangle belongs to. */
+export type StripFace = 'front' | 'back' | 'cap' | 'side';
+
+/** Material group indices on a strip geometry. */
+export const GROUP = { front: 0, backCaps: 1, sides: 2 } as const;
+
+/** Linear-RGB vertex colour for a face at height y. */
+export type FaceColorFn = (face: StripFace, y: number) => V3;
+
+const WHITE: V3 = [1, 1, 1];
+
 /**
- * Build a strip as a BufferGeometry with two material groups:
- *  0 = cut edges & ends (show the plywood laminations; u runs across the thickness)
- *  1 = the two glue faces (face veneer)
+ * Build a strip as a BufferGeometry with three material groups (see GROUP):
+ *  0 = front cut edge, 1 = back cut edge + end caps (both show the plywood laminations;
+ *  u runs across the thickness), 2 = the two glue faces (face veneer).
+ * Every vertex carries a colour from `colorAt`, used for paint and per-strip wood tones.
  */
-export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.BufferGeometry {
+export function buildStripGeometry(
+  s: AssembledStrip,
+  ys: number[],
+  colorAt: FaceColorFn = () => WHITE,
+): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
+  const col: number[] = [];
   const t = s.x1 - s.x0;
   const M = ys.length;
 
-  const tri = (a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, ua: number[], ub: number[], uc: number[], want: V3) => {
+  const tri = (
+    face: StripFace,
+    a: V3, b: V3, c: V3,
+    na: V3, nb: V3, nc: V3,
+    ua: number[], ub: number[], uc: number[],
+    want: V3,
+  ) => {
     // Ensure counter-clockwise winding as seen from outside.
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -30,10 +53,11 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
     pos.push(...a, ...b, ...c);
     nor.push(...na, ...nb, ...nc);
     uv.push(...ua, ...ub, ...uc);
+    col.push(...colorAt(face, a[1]), ...colorAt(face, b[1]), ...colorAt(face, c[1]));
   };
-  const quad = (p: V3[], n: V3[], u: number[][], want: V3) => {
-    tri(p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], u[2], want);
-    tri(p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want);
+  const quad = (face: StripFace, p: V3[], n: V3[], u: number[][], want: V3) => {
+    tri(face, p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], u[2], want);
+    tri(face, p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want);
   };
 
   const faceNormal = (z: number[], j: number, sign: number): V3 => {
@@ -48,16 +72,12 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
   const geo = new THREE.BufferGeometry();
   const ux = (x: number) => (x - s.x0) / t;
 
-  // --- group 0: front face, back face, end caps (plywood edge grain)
-  const g0 = 0;
-  for (const [z, sign] of [
-    [s.zFront, 1],
-    [s.zBack, -1],
-  ] as const) {
+  const edgeFace = (face: StripFace, z: number[], sign: number) => {
     for (let j = 0; j < M - 1; j++) {
-      const n0 = faceNormal(z as number[], j, sign);
-      const n1 = faceNormal(z as number[], j + 1, sign);
+      const n0 = faceNormal(z, j, sign);
+      const n1 = faceNormal(z, j + 1, sign);
       quad(
+        face,
         [
           [s.x0, ys[j], z[j]],
           [s.x1, ys[j], z[j]],
@@ -74,13 +94,21 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
         [0, 0, sign],
       );
     }
-  }
+  };
+
+  // --- group 0: front cut edge
+  edgeFace('front', s.zFront, 1);
+  const frontCount = pos.length / 3;
+
+  // --- group 1: back cut edge + end caps
+  edgeFace('back', s.zBack, -1);
   for (const [j, ny] of [
     [0, -1],
     [M - 1, 1],
   ] as const) {
     const n: V3 = [0, ny, 0];
     quad(
+      'cap',
       [
         [s.x0, ys[j], s.zBack[j]],
         [s.x1, ys[j], s.zBack[j]],
@@ -97,9 +125,9 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
       n,
     );
   }
-  const g0Count = pos.length / 3;
+  const edgeCount = pos.length / 3;
 
-  // --- group 1: glue faces (sheet faces after rotation)
+  // --- group 2: glue faces (sheet faces after rotation)
   for (const [x, nx] of [
     [s.x0, -1],
     [s.x1, 1],
@@ -107,6 +135,7 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
     const n: V3 = [nx, 0, 0];
     for (let j = 0; j < M - 1; j++) {
       quad(
+        'side',
         [
           [x, ys[j], s.zBack[j]],
           [x, ys[j], s.zFront[j]],
@@ -129,8 +158,10 @@ export function buildStripGeometry(s: AssembledStrip, ys: number[]): THREE.Buffe
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.addGroup(g0, g0Count, 0);
-  geo.addGroup(g0Count, total - g0Count, 1);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.addGroup(0, frontCount, GROUP.front);
+  geo.addGroup(frontCount, edgeCount - frontCount, GROUP.backCaps);
+  geo.addGroup(edgeCount, total - edgeCount, GROUP.sides);
   geo.computeBoundingSphere();
   return geo;
 }
