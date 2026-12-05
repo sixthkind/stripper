@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Backplate, Design, GridDesign, Paint, Weave } from './types';
+import type { Backplate, Design, GridDesign, Paint, TriDesign, Weave } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -63,10 +63,44 @@ export function defaultGrid(): GridDesign {
   };
 }
 
+export function defaultTri(): TriDesign {
+  return {
+    width: 900,
+    height: 800,
+    thickness: 12,
+    pitch: 120,
+    orientation: 'horizontal',
+    overhang: 30,
+    baseDepth: 60,
+    relief: 70,
+    band1: 20,
+    band2: 40,
+    clearance: 0.3,
+    frontSet: 'a',
+    sheet: { width: 2440, height: 1220 },
+    kerf: 2,
+    minRadius: 15,
+    samples: 120,
+    pattern: {
+      kind: 'preset',
+      preset: 'ripple',
+      params: { ...DEFAULT_PRESET_PARAMS, frequency: 1.5, phaseStep: 0, falloff: 1 },
+      keys: defaultKeys(),
+      keySmooth: true,
+      heightmap: null,
+      heightInvert: false,
+    },
+    woodA: 'birch',
+    woodB: 'birch',
+    woodC: 'birch',
+  };
+}
+
 export function defaultDesign(): Design {
   return {
     mode: 'strips',
     grid: defaultGrid(),
+    tri: defaultTri(),
     units: 'mm',
     dimMode: 'sheet',
     sheet: { width: 1220, length: 600, thickness: 18 },

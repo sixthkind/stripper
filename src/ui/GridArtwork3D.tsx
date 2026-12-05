@@ -19,17 +19,14 @@ interface Props {
 }
 
 /** Plies in a sheet of this thickness (odd, about 1.4 mm each), for the edge texture. */
-function pliesFor(t: number): number {
+export function pliesFor(t: number): number {
   const n = Math.max(3, Math.round(t / 1.4));
   return n % 2 ? n : n + 1;
 }
 
-/**
- * Extrude a rib outline (shape x = s, shape y = z) through the thickness (shape z), then
- * place it: rows run along x at height pos, columns along y at x = pos.
- */
-export function buildRibGeometry(rib: GridRib, t: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape(rib.outline.map(([s, z]) => new THREE.Vector2(s, z)));
+/** Extrude a rib outline (shape x = s, shape y = z) through the thickness (shape z = 0..t). */
+export function extrudeOutline(outline: [number, number][], t: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape(outline.map(([s, z]) => new THREE.Vector2(s, z)));
   const uv: THREE.UVGenerator = {
     // Broad faces: grain runs along the rib.
     generateTopUV: (_g, v, a, b, c) => [a, b, c].map((i) => new THREE.Vector2(v[i * 3 + 1] / 120, v[i * 3] / 400)),
@@ -37,21 +34,31 @@ export function buildRibGeometry(rib: GridRib, t: number): THREE.BufferGeometry 
     generateSideWallUV: (_g, v, a, b, c, d) =>
       [a, b, c, d].map((i) => new THREE.Vector2(v[i * 3 + 2] / t, (v[i * 3] + v[i * 3 + 1]) / 200)),
   };
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, UVGenerator: uv });
+  return new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, UVGenerator: uv });
+}
+
+/**
+ * Place an extruded outline on the piece: s runs along unit direction `dir` from `start`, z
+ * out from the wall, and the thickness is centred on the rib line. The basis (dir, z, -n)
+ * keeps the determinant at +1 so faces stay outward.
+ */
+export function placeRib(geo: THREE.BufferGeometry, start: [number, number], dir: [number, number], t: number): THREE.BufferGeometry {
+  const n: [number, number] = [-dir[1], dir[0]];
   const m = new THREE.Matrix4();
-  if (rib.set === 'rows') {
-    m.makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
-    m.setPosition(0, rib.pos + t / 2, 0);
-  } else {
-    m.makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
-    m.setPosition(rib.pos - t / 2, 0, 0);
-  }
+  m.makeBasis(new THREE.Vector3(dir[0], dir[1], 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-n[0], -n[1], 0));
+  m.setPosition(start[0] + (n[0] * t) / 2, start[1] + (n[1] * t) / 2, 0);
   geo.applyMatrix4(m);
   geo.computeVertexNormals();
   return geo;
 }
 
-function useWoodMaterials(wood: WoodType, plies: number) {
+/** A grid rib: rows run along x at height pos, columns along y at x = pos. */
+export function buildRibGeometry(rib: GridRib, t: number): THREE.BufferGeometry {
+  const geo = extrudeOutline(rib.outline, t);
+  return rib.set === 'rows' ? placeRib(geo, [0, rib.pos], [1, 0], t) : placeRib(geo, [rib.pos, 0], [0, 1], t);
+}
+
+export function useWoodMaterials(wood: WoodType, plies: number) {
   const mats = useMemo(() => {
     const grain = makeGrainTexture(wood);
     const ply = makePlyTexture(plies, wood);

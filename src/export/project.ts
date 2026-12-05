@@ -31,6 +31,16 @@ export function parseDesign(text: string): Design {
         params: { ...base.grid.pattern.params, ...(src.grid?.pattern?.params ?? {}) },
       },
     },
+    tri: {
+      ...base.tri,
+      ...(src.tri ?? {}),
+      sheet: { ...base.tri.sheet, ...(src.tri?.sheet ?? {}) },
+      pattern: {
+        ...base.tri.pattern,
+        ...(src.tri?.pattern ?? {}),
+        params: { ...base.tri.pattern.params, ...(src.tri?.pattern?.params ?? {}) },
+      },
+    },
     pattern: {
       ...base.pattern,
       ...(src.pattern ?? {}),

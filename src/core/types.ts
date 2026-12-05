@@ -126,7 +126,7 @@ export interface Weave {
 }
 
 /** Which kind of piece is being designed. */
-export type DesignMode = 'strips' | 'grid';
+export type DesignMode = 'strips' | 'grid' | 'tri';
 
 /**
  * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
@@ -172,9 +172,58 @@ export interface GridDesign {
   woodCols: WoodType;
 }
 
+
+/** The three rib directions of a tri-grid: A along the lattice axis, B at +60°, C at -60°. */
+export type TriSet = 'a' | 'b' | 'c';
+
+/**
+ * Tri-grid (triaxial egg-crate): three sets of profiled ribs at 60° to each other, laid on
+ * the lines of a triangular lattice so all three cross at every joint.
+ *
+ * At each joint the depth is split into three bands: the back set is solid from the back
+ * up to band1, the middle set from band1 to band2, and the front set from band2 to the
+ * front. Each rib is slotted away where the other two are solid, so every rib drops in
+ * from the front, one set after another. Every slot has the same pitch along every rib
+ * and every rib overhangs its end slots by the same amount, so one slotting jig cuts all
+ * three sets.
+ *
+ * Space: x across (0..width), y up (0..height), z out from the back.
+ */
+export interface TriDesign {
+  width: number;
+  height: number;
+  /** Measured plywood thickness. */
+  thickness: number;
+  /** Distance between neighbouring joints along every rib (triangle side), mm. */
+  pitch: number;
+  /** Set A runs horizontally or vertically. */
+  orientation: 'horizontal' | 'vertical';
+  /** How far each rib runs past its end slots, mm. */
+  overhang: number;
+  baseDepth: number;
+  relief: number;
+  /** Top of the back set's band (height above the back), mm. */
+  band1: number;
+  /** Top of the middle set's band, mm. */
+  band2: number;
+  /** Added to the slot width (√3 × thickness) so ribs slide together. */
+  clearance: number;
+  /** The set that runs unbroken across the front. The next set (A→B→C→A) is the back set. */
+  frontSet: TriSet;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  samples: number;
+  pattern: PatternConfig;
+  woodA: WoodType;
+  woodB: WoodType;
+  woodC: WoodType;
+}
+
 export interface Design {
   mode: DesignMode;
   grid: GridDesign;
+  tri: TriDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */

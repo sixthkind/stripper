@@ -7,14 +7,14 @@ import { Segmented } from './fields';
 import type { DesignMode } from '../core/types';
 import demoProject from '../../demo/demo.json';
 
-/** File menu (save / open / demo / reset), shared by both design modes. */
+/** File menu (save / open / demo / reset), shared by all design modes. */
 export function FileMenu() {
   const design = useStore((s) => s.design);
   const setDesign = useStore((s) => s.setDesign);
   const reset = useStore((s) => s.reset);
   const fileRef = useRef<HTMLInputElement>(null);
   const saveProject = () =>
-    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), design.mode === 'grid' ? 'grid-art.json' : 'strip-art.json');
+    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), { strips: 'strip-art.json', grid: 'grid-art.json', tri: 'tri-grid-art.json' }[design.mode]);
   const loadDemo = () => {
     if (!confirm('Load the demo project? This will replace your current design.')) return;
     setDesign(parseDesign(JSON.stringify(demoProject)));
@@ -47,7 +47,7 @@ export function FileMenu() {
   );
 }
 
-/** Switch between the strip builder and the egg-crate grid builder. */
+/** Switch between the strip builder, the egg-crate grid and the tri-grid. */
 export function ModeSwitch() {
   const mode = useStore((s) => s.design.mode);
   const update = useStore((s) => s.update);
@@ -58,6 +58,7 @@ export function ModeSwitch() {
       options={[
         { value: 'strips', label: 'Strips' },
         { value: 'grid', label: 'Grid' },
+        { value: 'tri', label: 'Tri-grid' },
       ]}
     />
   );

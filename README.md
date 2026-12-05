@@ -29,12 +29,21 @@ npm run build
 
 ## Grid mode (egg-crate)
 
-Switch **Strips | Grid** in the top bar to design a different kind of piece: two sets of plywood ribs standing on edge that cross at 90° and slot together with half-lap joints. Each rib's back edge is straight (it sits on the wall) and its front edge follows the relief.
+Switch **Strips | Grid | Tri-grid** in the top bar to design a different kind of piece: two sets of plywood ribs standing on edge that cross at 90° and slot together with half-lap joints. Each rib's back edge is straight (it sits on the wall) and its front edge follows the relief.
 
 - **Settings**: finished width and height, measured ply thickness, number of horizontal and vertical ribs, base depth plus relief, slot height and clearance, which set runs unbroken across the front, and a pattern (the same presets, or an image heightmap).
 - **Built to be buildable**: every slot bottom sits at the same height above the back, and each set's slots are in the same places on every rib. Every blank in a set is ripped to the same height. So you can clamp a whole set into a stack and gang-cut all its slots at once, before cutting any curves.
 - **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
 - **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
+
+## Tri-grid mode (triaxial egg-crate)
+
+Switch to **Tri-grid** for three sets of ribs (A, B and C) at 60° to each other, laid on a triangular lattice so all three cross at every joint. The open cells are triangles, so the finished lattice is rigid.
+
+- **Joints**: at each joint the depth is split into three bands. The back set is solid from the wall up to the *back band top*, the middle set up to the *middle band top*, and the front set from there to the front. Each rib is slotted where the other two are solid, so you stand the back set up and drop the middle set and then the front set in from the front. Because the ribs cross at 60°, the straight-cut slots are √3 × the ply thickness wide. That leaves small gaps at each joint, so glue every joint.
+- **Built to be buildable**: every rib in every set has a slot every *joint spacing*, and the same *overhang* past its end slots. So on every rib the slot centres sit at the same distances from the end, and one spacing jig cuts all three sets. Each set's blanks share one height, so you can stack a set and gang-cut its slots.
+- **Settings**: size, measured thickness, joint spacing (the triangle side), whether set A runs horizontally or vertically, overhang, base depth and relief, the two band heights, slot clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
+- **Template and checks**: the same nested-blank layout as grid mode, with every slot labelled with the two ribs that cross there. Checks cover material in each band, material between slots, cell openings, overhang limits, saw radius and sheet fit.
 
 ## Config
   

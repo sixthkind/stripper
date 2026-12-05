@@ -20,6 +20,7 @@ import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
 import { FileMenu, ModeSwitch } from './FileMenu';
 import { GridApp } from './GridApp';
+import { TriApp } from './TriApp';
 import { Segmented } from './fields';
 
 const SPLIT_HANDLE = 8;
@@ -44,7 +45,7 @@ function LayoutIcon({ target }: { target: 'rows' | 'cols' }) {
 
 export function App() {
   const mode = useStore((s) => s.design.mode);
-  return mode === 'grid' ? <GridApp /> : <StripApp />;
+  return mode === 'grid' ? <GridApp /> : mode === 'tri' ? <TriApp /> : <StripApp />;
 }
 
 function StripApp() {
