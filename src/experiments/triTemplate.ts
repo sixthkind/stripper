@@ -1,8 +1,8 @@
 import type { TriDesign, TriSet, Units } from '../core/types';
-import type { TriNest, TriPlan, TriRib } from '../core/tri';
-import { TRI_SETS } from '../core/tri';
-import type { Prim, TemplateDrawing } from './template';
-import { sheetTemplate } from './gridTemplate';
+import type { TriNest, TriPlan, TriRib } from './tri';
+import { TRI_SETS, type LatticePlan } from './lattice';
+import type { Prim, TemplateDrawing } from '../export/template';
+import { sheetTemplate } from '../export/gridTemplate';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -12,15 +12,36 @@ export interface TriTemplateOptions {
 }
 
 /** Label spot: halfway between the two middle slots (full rib height there). */
-function labelSpot(rib: TriRib): number {
+export function labelSpot(rib: TriRib): number {
   const at = rib.slots.map((s) => s.at);
   if (at.length < 2) return rib.length / 2;
   const m = Math.floor(at.length / 2);
   return (at[m - 1] + at[m]) / 2;
 }
 
+/** Rib id in a full-height spot, and the id of the crossing rib(s) in the material at each slot. */
+export function latticeLabels(baseDepth: number, plan: LatticePlan) {
+  const web = plan.pitch - plan.slotWidth;
+  return (rib: TriRib, X: (s: number) => number, Y: (z: number) => number): Prim[] => {
+    const out: Prim[] = [];
+    const size = r2(Math.max(4, Math.min(14, web * 0.3, baseDepth * 0.35)));
+    out.push({ k: 'text', cls: 'label', x: X(labelSpot(rib)), y: Y(baseDepth * 0.5 - size * 0.35), size, text: rib.id, anchor: 'middle' });
+    const small = r2(Math.max(2.5, Math.min(4.5, plan.slotWidth * 0.22)));
+    for (const sl of rib.slots) {
+      if (!sl.crossing.length) continue;
+      // In the solid band left at the joint.
+      const lo = sl.back ?? 0;
+      const hi = sl.front ?? sl.depth;
+      const z = (lo + hi) / 2 - small * 0.35;
+      if (hi - lo < small * 1.2) continue;
+      out.push({ k: 'text', cls: 'note', x: X(sl.at), y: Y(z), size: small, text: sl.crossing.join('/'), anchor: 'middle' });
+    }
+    return out;
+  };
+}
+
 /** "3 × 780, 4 × 900" */
-function lengthList(ribs: TriRib[], f: (mm: number) => string): string {
+export function lengthList(ribs: TriRib[], f: (mm: number) => string): string {
   const counts = new Map<number, number>();
   for (const r of ribs) {
     const L = Math.round(r.length * 10) / 10;
@@ -41,24 +62,8 @@ export function buildTriTemplate(g: TriDesign, plan: TriPlan, nest: TriNest, uni
   const unit = units === 'in' ? 25.4 : 1;
   const f = (mm: number) => (mm / unit).toFixed(units === 'in' ? 2 : 0) + ' ' + units;
   const fp = (mm: number) => (mm / unit).toFixed(units === 'in' ? 3 : 1) + ' ' + units;
-  const web = plan.pitch - plan.slotWidth;
 
-  const labels = (rib: TriRib, X: (s: number) => number, Y: (z: number) => number): Prim[] => {
-    const out: Prim[] = [];
-    const size = r2(Math.max(4, Math.min(14, web * 0.3, g.baseDepth * 0.35)));
-    out.push({ k: 'text', cls: 'label', x: X(labelSpot(rib)), y: Y(g.baseDepth * 0.5 - size * 0.35), size, text: rib.id, anchor: 'middle' });
-    const small = r2(Math.max(2.5, Math.min(4.5, plan.slotWidth * 0.22)));
-    for (const sl of rib.slots) {
-      if (!sl.crossing.length) continue;
-      // In the solid band left at the joint.
-      const lo = sl.back ?? 0;
-      const hi = sl.front ?? sl.depth;
-      const z = (lo + hi) / 2 - small * 0.35;
-      if (hi - lo < small * 1.2) continue;
-      out.push({ k: 'text', cls: 'note', x: X(sl.at), y: Y(z), size: small, text: sl.crossing.join('/'), anchor: 'middle' });
-    }
-    return out;
-  };
+  const labels = latticeLabels(g.baseDepth, plan);
 
   const setOf = (layer: 'back' | 'middle' | 'front'): TriSet => TRI_SETS.find((s) => plan.layers[s] === layer)!;
   const back = setOf('back');

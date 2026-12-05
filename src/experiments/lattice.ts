@@ -1,35 +1,32 @@
-import type { TriDesign, TriSet } from './types';
-import { BLANK_ALLOWANCE, gridField, packBlanks, type BlankPlacement } from './grid';
+import type { LatticeDesign, TriSet } from '../core/types';
+import { BLANK_ALLOWANCE, gridField, packBlanks, type BlankPlacement } from '../core/grid';
 
 /**
- * Tri-grid (triaxial egg-crate) geometry.
+ * Shared geometry for the 60° rib modes (tri-grid and hex).
  *
  * Ribs lie on the lines of a triangular lattice with side `pitch`. Lattice point
- * P(i, j) = O + i·u + j·v, where u is set A's direction and v is u turned 60°. Set A runs
- * along u (lines j = const), set B along v (i = const) and set C along u − v (i + j = const),
- * so every lattice point has one rib of each set through it.
+ * P(p, q) = O + pitch·(p·u + q·v), where u is set A's direction and v is u turned 60°.
+ * Set A runs along u (lines q = const), set B along v (p = const) and set C along u − v
+ * (p + q = const). A mode decides which lines exist (`hasLine`) and how each joint is
+ * notched; everything else (pruning ribs that are too short, slot positions, outlines,
+ * nesting) is common.
  *
- * Joints: the depth at a joint is split into bands. The back set is solid 0..band1, the
- * middle set band1..band2 and the front set band2..front, and each rib is notched where the
- * others are solid:
- *   back set   front notch band1..front
- *   middle set back notch 0..band1 and front notch band2..front
- *   front set  back notch 0..band2
- * The ribs cross at 60°, so a straight-cut slot must be √3 × thickness wide (plus clearance)
- * to let a crossing rib through.
- *
- * Every rib starts `overhang` before its first slot and has slots every `pitch` after that,
- * so slot centres are at overhang + k·pitch on every rib of every set.
+ * Every rib starts `overhang` before its first slot and has slots every `pitch` after
+ * that, so slot centres are at overhang + k·pitch on every rib of every set.
  *
  * Rib-local coordinates: s along the rib from its start, z up from the straight back edge.
  */
 
 export const TRI_SETS: TriSet[] = ['a', 'b', 'c'];
 export type TriLayer = 'back' | 'middle' | 'front';
-/** Slot width per mm of thickness for a rib crossing at 60°. */
+/**
+ * Slot width per mm of thickness for a rib crossing at 60°. A straight slot has to hold the
+ * oblique parallelogram where the other rib passes through this one's thickness:
+ * t/sin60° + t/tan60° = √3·t.
+ */
 export const SLOT_FACTOR = Math.sqrt(3);
 
-export interface TriSlot {
+export interface LatticeSlot {
   /** Centre along the rib. */
   at: number;
   /** Slot walls along the rib. */
@@ -48,7 +45,7 @@ export interface TriSlot {
   y: number;
 }
 
-export interface TriRib {
+export interface LatticeRib {
   set: TriSet;
   layer: TriLayer;
   index: number;
@@ -60,7 +57,7 @@ export interface TriRib {
   start: [number, number];
   dir: [number, number];
   length: number;
-  slots: TriSlot[];
+  slots: LatticeSlot[];
   /** Front edge samples (s, z), s ascending. */
   profile: [number, number][];
   /** Closed counter-clockwise outline in (s, z), slots included. */
@@ -69,18 +66,16 @@ export interface TriRib {
   maxDepth: number;
 }
 
-export interface TriPlan {
+export interface LatticePlan {
   width: number;
   height: number;
   thickness: number;
   slotWidth: number;
   pitch: number;
   overhang: number;
-  band1: number;
-  band2: number;
   layers: Record<TriSet, TriLayer>;
-  ribs: TriRib[];
-  bySet: Record<TriSet, TriRib[]>;
+  ribs: LatticeRib[];
+  bySet: Record<TriSet, LatticeRib[]>;
   /** Joints where at least two ribs cross. */
   joints: number;
   depthAt: (x: number, y: number) => number;
@@ -97,19 +92,23 @@ export function triLayers(front: TriSet): Record<TriSet, TriLayer> {
   return out;
 }
 
-/** Lattice axes: u along set A, v = u turned +60°. */
-export function triAxes(orientation: TriDesign['orientation']): { u: [number, number]; v: [number, number] } {
-  const h = Math.sqrt(3) / 2;
-  return orientation === 'vertical'
-    ? { u: [0, 1], v: [-h, 0.5] }
-    : { u: [1, 0], v: [0.5, h] };
+/** The set letter ("A", "B" or "C") in each layer. */
+export function layerLetters(layers: Record<TriSet, TriLayer>): Record<TriLayer, string> {
+  const pick = (l: TriLayer) => TRI_SETS.find((s) => layers[s] === l)!.toUpperCase();
+  return { back: pick('back'), middle: pick('middle'), front: pick('front') };
 }
 
-/** Which line of a set passes through lattice point (i, j), and the point's order along it. */
-function lineOf(set: TriSet, i: number, j: number): { line: number; t: number } {
-  if (set === 'a') return { line: j, t: i };
-  if (set === 'b') return { line: i, t: j };
-  return { line: i + j, t: i };
+/** Lattice axes: u along set A, v = u turned +60°. */
+export function triAxes(orientation: LatticeDesign['orientation']): { u: [number, number]; v: [number, number] } {
+  const h = Math.sqrt(3) / 2;
+  return orientation === 'vertical' ? { u: [0, 1], v: [-h, 0.5] } : { u: [1, 0], v: [0.5, h] };
+}
+
+/** Which line of a set passes through lattice point (p, q), and the point's order along it. */
+function lineOf(set: TriSet, p: number, q: number): { line: number; t: number } {
+  if (set === 'a') return { line: q, t: p };
+  if (set === 'b') return { line: p, t: q };
+  return { line: p + q, t: p };
 }
 
 /** Lattice point on a line at order t (inverse of lineOf). */
@@ -119,7 +118,17 @@ function pointOn(set: TriSet, line: number, t: number): [number, number] {
   return [t, line - t];
 }
 
-export function buildTriPlan(g: TriDesign): TriPlan {
+export interface LatticeSpec {
+  /** Where the lattice is centred on the piece: on a lattice point or on a triangle's centroid. */
+  centre: 'point' | 'triangle';
+  /** Whether set `set` has a rib on the line with this index. */
+  hasLine: (set: TriSet, line: number) => boolean;
+  /** Notch for a rib of `set` at a joint where the lattice has the sets `here` (own set included). */
+  notch: (set: TriSet, here: TriSet[], layers: Record<TriSet, TriLayer>) => { back: number | null; front: number | null };
+}
+
+/** Build every rib: joints, slots, front profiles and outlines. */
+export function buildLattice(g: LatticeDesign, spec: LatticeSpec): LatticePlan {
   const W = Math.max(1, g.width);
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
@@ -131,20 +140,21 @@ export function buildTriPlan(g: TriDesign): TriPlan {
   const layers = triLayers(g.frontSet);
   const { u, v } = triAxes(g.orientation);
   const dirs: Record<TriSet, [number, number]> = { a: u, b: v, c: [u[0] - v[0], u[1] - v[1]] };
-  // Centre the piece on a triangle's centroid, so no rib runs through the middle of a
-  // centred pattern (ripples and domes peak there).
-  const O: [number, number] = [W / 2 - (a * (u[0] + v[0])) / 3, H / 2 - (a * (u[1] + v[1])) / 3];
-  const at = (i: number, j: number): [number, number] => [O[0] + a * (i * u[0] + j * v[0]), O[1] + a * (i * u[1] + j * v[1])];
+  // Centring on a triangle's centroid keeps every rib off the middle of a centred pattern.
+  const O: [number, number] =
+    spec.centre === 'triangle' ? [W / 2 - (a * (u[0] + v[0])) / 3, H / 2 - (a * (u[1] + v[1])) / 3] : [W / 2, H / 2];
+  const at = (p: number, q: number): [number, number] => [O[0] + a * (p * u[0] + q * v[0]), O[1] + a * (p * u[1] + q * v[1])];
+  const setsAt = (p: number, q: number) => TRI_SETS.filter((set) => spec.hasLine(set, lineOf(set, p, q).line));
 
-  // Candidate joints: lattice points at least `overhang` from every edge, so no rib end
-  // (which reaches `overhang` past its end joint) leaves the piece.
+  // Joints: lattice points with at least two ribs, at least `overhang` from every edge so no
+  // rib end (which reaches `overhang` past its end joint) leaves the piece.
   const K = Math.ceil((W + H) / a) + 2;
   const eps = 1e-6;
   let active = new Set<string>();
-  for (let i = -K; i <= K; i++) {
-    for (let j = -K; j <= K; j++) {
-      const [x, y] = at(i, j);
-      if (x >= e - eps && x <= W - e + eps && y >= e - eps && y <= H - e + eps) active.add(`${i},${j}`);
+  for (let p = -K; p <= K; p++) {
+    for (let q = -K; q <= K; q++) {
+      const [x, y] = at(p, q);
+      if (x >= e - eps && x <= W - e + eps && y >= e - eps && y <= H - e + eps && setsAt(p, q).length >= 2) active.add(`${p},${q}`);
     }
   }
 
@@ -155,9 +165,9 @@ export function buildTriPlan(g: TriDesign): TriPlan {
   for (;;) {
     const spans = new Map<string, { set: TriSet; line: number; ts: number[] }>();
     for (const key of active) {
-      const [i, j] = key.split(',').map(Number);
-      for (const set of TRI_SETS) {
-        const { line, t: tt } = lineOf(set, i, j);
+      const [p, q] = key.split(',').map(Number);
+      for (const set of setsAt(p, q)) {
+        const { line, t: tt } = lineOf(set, p, q);
         const k = lineKey(set, line);
         const sp = spans.get(k) ?? { set, line, ts: [] };
         sp.ts.push(tt);
@@ -170,69 +180,55 @@ export function buildTriPlan(g: TriDesign): TriPlan {
     }
     const next = new Set<string>();
     for (const key of active) {
-      const [i, j] = key.split(',').map(Number);
-      const n = TRI_SETS.filter((set) => kept.has(lineKey(set, lineOf(set, i, j).line))).length;
+      const [p, q] = key.split(',').map(Number);
+      const n = setsAt(p, q).filter((set) => kept.has(lineKey(set, lineOf(set, p, q).line))).length;
       if (n >= 2) next.add(key);
     }
     if (next.size === active.size) break;
     active = next;
   }
 
-  // Number the ribs per set in line order and find, for every lattice point, which ribs
-  // actually reach it (the point is within the rib's slotted span).
+  // Number the ribs per set in line order; find which ribs reach a given lattice point.
   const bySetLines: Record<TriSet, { line: number; t0: number; t1: number }[]> = { a: [], b: [], c: [] };
   for (const k of kept.values()) bySetLines[k.set].push(k);
   for (const set of TRI_SETS) bySetLines[set].sort((p, q) => p.line - q.line);
   const idOf = new Map<string, string>();
   for (const set of TRI_SETS) bySetLines[set].forEach((l, n) => idOf.set(lineKey(set, l.line), `${set.toUpperCase()}${n + 1}`));
-  const reaches = (set: TriSet, i: number, j: number): string | null => {
-    const { line, t: tt } = lineOf(set, i, j);
+  const reaches = (set: TriSet, p: number, q: number): string | null => {
+    const { line, t: tt } = lineOf(set, p, q);
     const l = kept.get(lineKey(set, line));
     return l && tt >= l.t0 && tt <= l.t1 ? idOf.get(lineKey(set, line))! : null;
   };
 
-  const b1 = g.band1;
-  const b2 = g.band2;
   const sampleStep = Math.max(W, H) / Math.max(16, g.samples);
-  const ribs: TriRib[] = [];
-  const bySet: Record<TriSet, TriRib[]> = { a: [], b: [], c: [] };
+  const ribs: LatticeRib[] = [];
+  const bySet: Record<TriSet, LatticeRib[]> = { a: [], b: [], c: [] };
   let joints = 0;
   const seen = new Set<string>();
   for (const set of TRI_SETS) {
     const d = dirs[set];
     const layer = layers[set];
     bySetLines[set].forEach((l, index) => {
-      const [i0, j0] = pointOn(set, l.line, l.t0);
-      const p0 = at(i0, j0);
-      const start: [number, number] = [p0[0] - e * d[0], p0[1] - e * d[1]];
+      const [p0, q0] = pointOn(set, l.line, l.t0);
+      const start0 = at(p0, q0);
+      const start: [number, number] = [start0[0] - e * d[0], start0[1] - e * d[1]];
       const length = 2 * e + (l.t1 - l.t0) * a;
-      const pos = (s: number): [number, number] => [start[0] + s * d[0], start[1] + s * d[1]];
-      const top = (s: number) => depthAt(...pos(s));
-      const slots: TriSlot[] = [];
+      const top = (s: number) => depthAt(start[0] + s * d[0], start[1] + s * d[1]);
+      const slots: LatticeSlot[] = [];
       for (let tt = l.t0; tt <= l.t1; tt++) {
-        const [i, j] = pointOn(set, l.line, tt);
+        const [p, q] = pointOn(set, l.line, tt);
         const s = e + (tt - l.t0) * a;
-        const [x, y] = at(i, j);
+        const [x, y] = at(p, q);
         const crossing = TRI_SETS.filter((o) => o !== set)
-          .map((o) => reaches(o, i, j))
+          .map((o) => reaches(o, p, q))
           .filter((id): id is string => id !== null);
-        const key = `${i},${j}`;
+        const key = `${p},${q}`;
         if (crossing.length && !seen.has(key)) {
           seen.add(key);
           joints++;
         }
-        const depth = top(s);
-        slots.push({
-          at: s,
-          a: s - slotWidth / 2,
-          b: s + slotWidth / 2,
-          depth,
-          back: layer === 'middle' ? b1 : layer === 'front' ? b2 : null,
-          front: layer === 'back' ? b1 : layer === 'middle' ? b2 : null,
-          crossing,
-          x,
-          y,
-        });
+        const { back, front } = spec.notch(set, setsAt(p, q), layers);
+        slots.push({ at: s, a: s - slotWidth / 2, b: s + slotWidth / 2, depth: top(s), back, front, crossing, x, y });
       }
       const N = Math.max(16, Math.ceil(length / sampleStep) + 1);
       const profile: [number, number][] = [];
@@ -246,7 +242,7 @@ export function buildTriPlan(g: TriDesign): TriPlan {
         minDepth = Math.min(minDepth, z);
         maxDepth = Math.max(maxDepth, z);
       }
-      const rib: TriRib = {
+      const rib: LatticeRib = {
         set,
         layer,
         index,
@@ -274,8 +270,6 @@ export function buildTriPlan(g: TriDesign): TriPlan {
     slotWidth,
     pitch: a,
     overhang: e,
-    band1: b1,
-    band2: b2,
     layers,
     ribs,
     bySet,
@@ -321,15 +315,15 @@ export function notchedOutline(
   return out;
 }
 
-export interface TriNest {
+export interface LatticeNest {
   /** Every blank in a set is ripped to the same height, so a set's slots can be gang-cut. */
   blankHeight: Record<TriSet, number>;
-  placements: BlankPlacement<TriRib>[];
+  placements: BlankPlacement<LatticeRib>[];
   sheets: number;
-  overflow: TriRib[];
+  overflow: LatticeRib[];
 }
 
-export function nestTri(plan: TriPlan, g: TriDesign): TriNest {
+export function nestLattice(plan: Pick<LatticePlan, 'bySet'>, g: Pick<LatticeDesign, 'sheet' | 'kerf'>): LatticeNest {
   const blankHeight = {} as Record<TriSet, number>;
   for (const set of TRI_SETS) blankHeight[set] = Math.ceil(Math.max(0, ...plan.bySet[set].map((r) => r.maxDepth)) + BLANK_ALLOWANCE);
   const packed = packBlanks(

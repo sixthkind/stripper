@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { defaultDesign, defaultTri } from './defaults';
+import { defaultDesign, defaultTri } from '../core/defaults';
 import { buildTriPlan, nestTri, SLOT_FACTOR, TRI_SETS, type TriRib, type TriSlot } from './tri';
 import { validateTri } from './triValidate';
-import { buildTriTemplate } from '../export/triTemplate';
+import { buildTriTemplate } from './triTemplate';
 import { parseDesign } from '../export/project';
-import { buildTriRibGeometry } from '../ui/TriArtwork3D';
-import type { TriDesign } from './types';
+import { buildTriRibGeometry } from './TriArtwork3D';
+import type { TriDesign } from '../core/types';
 
 const tri = (patch: Partial<TriDesign> = {}): TriDesign => ({ ...defaultTri(), ...patch });
 

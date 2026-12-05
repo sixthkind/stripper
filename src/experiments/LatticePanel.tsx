@@ -1,27 +1,45 @@
+import type { ReactNode } from 'react';
 import { useStore } from '../state/store';
-import { TRI_SETS, type TriNest, type TriPlan } from '../core/tri';
-import { MIN_END_MATERIAL, MIN_SLOT_MATERIAL } from '../core/gridValidate';
+import { TRI_SETS, type LatticeNest, type LatticePlan } from './lattice';
+import { MIN_END_MATERIAL } from '../core/gridValidate';
 import type { Issue } from '../core/validate';
 import type { PlateBox } from '../core/backplate';
-import type { TriDesign, TriSet } from '../core/types';
-import { fmtLen, NumberField, Segmented, Select } from './fields';
-import { Section } from './ParamsPanel';
-import { PatternSection } from './PatternSection';
-import { BackplatePanel, WOOD_OPTIONS, WoodSwatch } from './BackplatePanel';
+import type { LatticeDesign, PatternConfig, PresetParams, TriSet } from '../core/types';
+import { fmtLen, NumberField, Segmented, Select } from '../ui/fields';
+import { Section } from '../ui/ParamsPanel';
+import { PatternSection } from '../ui/PatternSection';
+import { BackplatePanel, WOOD_OPTIONS, WoodSwatch } from '../ui/BackplatePanel';
 
 const WOOD_KEY: Record<TriSet, 'woodA' | 'woodB' | 'woodC'> = { a: 'woodA', b: 'woodB', c: 'woodC' };
 
-export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: TriNest; issues: Issue[]; plate: PlateBox | null }) {
+export interface LatticePanelProps {
+  g: LatticeDesign;
+  plan: LatticePlan;
+  nest: LatticeNest;
+  issues: Issue[];
+  plate: PlateBox | null;
+  up: (patch: Partial<LatticeDesign>) => void;
+  onPattern: (patch: Partial<PatternConfig>) => void;
+  onParams: (patch: Partial<PresetParams>) => void;
+  /** One line under the "unbroken across the front" select explaining the layers. */
+  layerHint: string;
+  /** The mode's own joint fields (bands, slot height…), shown before the clearance. */
+  jointFields: ReactNode;
+  /** Extra rows for the derived-values list in Size. */
+  derived?: ReactNode;
+  /** Text for the Checks section when there are no issues. */
+  okText: string;
+}
+
+/** Settings panel for the 60° rib modes. Each mode adds only its joint fields. */
+export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onParams, layerHint, jointFields, derived, okText }: LatticePanelProps) {
   const s = useStore();
   const d = s.design;
-  const g = d.tri;
   const u = d.units;
-  const up = (patch: Partial<TriDesign>) => s.updateTri(patch);
   const dirLabel = (set: TriSet) =>
     g.orientation === 'horizontal'
       ? { a: 'A (across)', b: 'B (rising 60°)', c: 'C (falling 60°)' }[set]
       : { a: 'A (up)', b: 'B (leaning left)', c: 'C (leaning right)' }[set];
-  const layerSet = (layer: 'back' | 'middle' | 'front') => TRI_SETS.find((x) => plan.layers[x] === layer)!.toUpperCase();
   const opening = 2 * ((plan.pitch * Math.sqrt(3)) / 6 - plan.thickness / 2);
   const minDepth = plan.ribs.length ? Math.min(...plan.ribs.map((r) => r.minDepth)) : 0;
 
@@ -60,7 +78,7 @@ export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: T
           length
           units={u}
           onChange={(pitch) => up({ pitch })}
-          hint="Distance between joints along every rib: the side of each triangle"
+          hint="Distance between joints along every rib, which is the side of each triangle"
         />
         <Select
           label="Set A runs"
@@ -86,12 +104,13 @@ export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: T
           <dd>{TRI_SETS.map((x) => `${plan.bySet[x].length} ${x.toUpperCase()}`).join(' + ')}</dd>
           <dt>Joints</dt>
           <dd>{plan.joints}</dd>
-          <dt>Cell opening</dt>
+          <dt>Triangle opening</dt>
           <dd>{fmtLen(Math.max(0, opening), u)} across</dd>
           <dt>Depth</dt>
           <dd>
             {fmtLen(minDepth, u)} to {fmtLen(plan.bounds.max[2], u)}
           </dd>
+        {derived}
         </dl>
       </Section>
 
@@ -104,44 +123,13 @@ export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: T
           onChange={(frontSet) => up({ frontSet })}
           options={TRI_SETS.map((x) => ({ value: x, label: dirLabel(x) }))}
         />
-        <p className="hint">
-          Back to front at each joint: {layerSet('back')} (back), {layerSet('middle')} (middle), {layerSet('front')} (front).
-        </p>
-        <NumberField
-          label="Back band top"
-          value={g.band1}
-          min={1}
-          max={Math.max(g.band1, g.baseDepth)}
-          step={0.5}
-          slider
-          length
-          units={u}
-          onChange={(band1) => up({ band1 })}
-          hint={`The back set is solid from the wall up to here at every joint (at least ${fmtLen(MIN_SLOT_MATERIAL, u)}).`}
-        />
-        <NumberField
-          label="Middle band top"
-          value={g.band2}
-          min={1}
-          max={Math.max(g.band2, g.baseDepth)}
-          step={0.5}
-          slider
-          length
-          units={u}
-          onChange={(band2) => up({ band2 })}
-          hint="The middle set is solid between the two band tops, and the front set from here to the front."
-        />
-        <button
-          onClick={() => up({ band1: Math.round(g.baseDepth / 3), band2: Math.round((2 * g.baseDepth) / 3) })}
-          title="Equal material for all three sets at the shallowest joint"
-        >
-          Split the base depth into thirds
-        </button>
+        <p className="hint">{layerHint}</p>
+        {jointFields}
         <NumberField label="Slot clearance" value={g.clearance} min={0} max={2} step={0.05} length units={u} onChange={(clearance) => up({ clearance })} hint={`Slot width = √3 × thickness + clearance = ${fmtLen(plan.slotWidth, u)}`} />
       </Section>
 
       <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={s.updateTriPattern} onParams={s.updateTriParams} />
+        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} />
       </Section>
 
       <Section title="Sheet & cutting">
@@ -172,7 +160,7 @@ export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: T
 
       <Section title={`Checks${issues.length ? ` (${issues.length})` : ''}`}>
         {issues.length === 0 ? (
-          <p className="ok">No problems: every joint band has enough material, the cells are open enough and every rib fits on the sheet.</p>
+          <p className="ok">{okText}</p>
         ) : (
           <ul className="issues">
             {issues.map((i, n) => (

@@ -27,10 +27,12 @@ interface Props {
   caption: string;
   /** e.g. "Grid": used in the PDF title and file names. */
   name: string;
+  /** Marks the design as an experiment in the header. */
+  experimental?: boolean;
 }
 
 /** Header, views and exports shared by the rib-based modes (grid, tri-grid). */
-export function RibAppShell({ issues, panel, bounds, plate, artwork, template, caption, name }: Props) {
+export function RibAppShell({ issues, panel, bounds, plate, artwork, template, caption, name, experimental }: Props) {
   const storeView = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const hover = useStore((s) => s.hoverStrip);
@@ -69,6 +71,11 @@ export function RibAppShell({ issues, panel, bounds, plate, artwork, template, c
             { value: 'room', label: 'Preview' },
           ]}
         />
+        {experimental && (
+          <span className="badge experiment" title="An experimental design: it works, but it is not one of the main designs">
+            Experiment
+          </span>
+        )}
         <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
           {errors ? `${errors} error${errors > 1 ? 's' : ''}` : warnings ? `${warnings} warning${warnings > 1 ? 's' : ''}` : 'All Good'}
         </span>

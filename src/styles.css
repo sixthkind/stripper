@@ -34,6 +34,7 @@ button:disabled { opacity: .5; cursor: default; }
 .topbar h1 { font-size: 15px; margin: 0 8px 0 0; }
 .spacer { flex: 1; }
 .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
+.badge.experiment { background: #7b5ea7; }
 .badge.ok { background: var(--ok); color: #fff; } .badge.warning { background: var(--warn); } .badge.error { background: var(--err); }
 
 .panel { grid-area: panel; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding-bottom: 24px; }
@@ -65,6 +66,9 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
 
 .topbar-menu { position: relative; display: inline-flex; }
 .menu-trigger { display: inline-flex; align-items: center; gap: 4px; }
+.menu-trigger.active { background: var(--accent); color: var(--accent-ink); }
+.menu-panel button.active { font-weight: 600; }
+.loading { padding: 24px; color: var(--muted, #777); }
 .menu-trigger .caret { font-size: 10px; opacity: .6; }
 .menu-panel {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 40;

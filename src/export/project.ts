@@ -41,6 +41,16 @@ export function parseDesign(text: string): Design {
         params: { ...base.tri.pattern.params, ...(src.tri?.pattern?.params ?? {}) },
       },
     },
+    hex: {
+      ...base.hex,
+      ...(src.hex ?? {}),
+      sheet: { ...base.hex.sheet, ...(src.hex?.sheet ?? {}) },
+      pattern: {
+        ...base.hex.pattern,
+        ...(src.hex?.pattern ?? {}),
+        params: { ...base.hex.pattern.params, ...(src.hex?.pattern?.params ?? {}) },
+      },
+    },
     pattern: {
       ...base.pattern,
       ...(src.pattern ?? {}),

@@ -1,15 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { TriPlan, TriRib } from '../core/tri';
+import type { LatticePlan, LatticeRib as TriRib } from './lattice';
 import type { Backplate, TriSet } from '../core/types';
 import type { PlateBox } from '../core/backplate';
 import type { WoodType } from '../core/wood';
-import { BackplateMesh } from './Artwork3D';
-import { extrudeOutline, placeRib, pliesFor, useWoodMaterials } from './GridArtwork3D';
+import { BackplateMesh } from '../ui/Artwork3D';
+import { extrudeOutline, placeRib, pliesFor, useWoodMaterials } from '../ui/GridArtwork3D';
 
 interface Props {
-  plan: TriPlan;
+  plan: Pick<LatticePlan, 'ribs' | 'thickness'>;
   woods: Record<TriSet, WoodType>;
   backplate: Backplate;
   plate: PlateBox | null;
@@ -36,7 +36,7 @@ function TriRibMesh({ rib, t, materials, onHover }: { rib: TriRib; t: number; ma
   return <mesh geometry={geo} material={materials} castShadow receiveShadow {...hoverProps} />;
 }
 
-/** The tri-grid in piece coordinates (z = 0 at the back), plus optional backplate. */
+/** The tri-grid or hex lattice in piece coordinates (z = 0 at the back), plus optional backplate. */
 export function TriArtwork3D({ plan, woods, backplate, plate, hoverRib, onHover }: Props) {
   const t = plan.thickness;
   const plies = pliesFor(t);
