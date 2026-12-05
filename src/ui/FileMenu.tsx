@@ -5,16 +5,17 @@ import { downloadBlob } from '../export/svg';
 import { TopbarMenu } from './TopbarMenu';
 import { Segmented } from './fields';
 import type { DesignMode } from '../core/types';
+import { EXPERIMENTS } from '../experiments';
 import demoProject from '../../demo/demo.json';
 
-/** File menu (save / open / demo / reset), shared by both design modes. */
+/** File menu (save / open / demo / reset), shared by all design modes. */
 export function FileMenu() {
   const design = useStore((s) => s.design);
   const setDesign = useStore((s) => s.setDesign);
   const reset = useStore((s) => s.reset);
   const fileRef = useRef<HTMLInputElement>(null);
   const saveProject = () =>
-    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), design.mode === 'grid' ? 'grid-art.json' : 'strip-art.json');
+    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), { strips: 'strip-art.json', grid: 'grid-art.json', tri: 'tri-grid-art.json', hex: 'hex-art.json' }[design.mode]);
   const loadDemo = () => {
     if (!confirm('Load the demo project? This will replace your current design.')) return;
     setDesign(parseDesign(JSON.stringify(demoProject)));
@@ -47,18 +48,28 @@ export function FileMenu() {
   );
 }
 
-/** Switch between the strip builder and the egg-crate grid builder. */
+/** Switch between the main designs (Strips, Grid); experiments are in their own menu. */
 export function ModeSwitch() {
   const mode = useStore((s) => s.design.mode);
   const update = useStore((s) => s.update);
+  const experiment = EXPERIMENTS.find((e) => e.mode === mode);
   return (
-    <Segmented<DesignMode>
-      value={mode}
-      onChange={(m) => update({ mode: m })}
-      options={[
-        { value: 'strips', label: 'Strips' },
-        { value: 'grid', label: 'Grid' },
-      ]}
-    />
+    <>
+      <Segmented<DesignMode>
+        value={mode}
+        onChange={(m) => update({ mode: m })}
+        options={[
+          { value: 'strips', label: 'Strips' },
+          { value: 'grid', label: 'Grid' },
+        ]}
+      />
+      <TopbarMenu label={experiment ? `Experiments: ${experiment.label}` : 'Experiments'} active={!!experiment}>
+        {EXPERIMENTS.map((e) => (
+          <button key={e.mode} className={e.mode === mode ? 'active' : ''} onClick={() => update({ mode: e.mode })}>
+            {e.label}
+          </button>
+        ))}
+      </TopbarMenu>
+    </>
   );
 }

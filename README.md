@@ -36,6 +36,28 @@ Switch **Strips | Grid** in the top bar to design a different kind of piece: two
 - **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
 - **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
 
+## Experiments
+
+Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
+
+### Tri-grid (triaxial egg-crate)
+
+Open **Tri-grid** from the Experiments menu for three sets of ribs (A, B and C) at 60° to each other, laid on a triangular lattice so all three cross at every joint. The open cells are triangles, so the finished lattice is rigid.
+
+- **Joints**: at each joint the depth is split into three bands. The back set is solid from the wall up to the *back band top*, the middle set up to the *middle band top*, and the front set from there to the front. Each rib is slotted where the other two are solid, so you stand the back set up and drop the middle set and then the front set in from the front. Because the ribs cross at 60°, the straight-cut slots are √3 × the ply thickness wide. That leaves small gaps at each joint, so glue every joint.
+- **Built to be buildable**: every rib in every set has a slot every *joint spacing*, and the same *overhang* past its end slots. So on every rib the slot centres sit at the same distances from the end, and one spacing jig cuts all three sets. Each set's blanks share one height, so you can stack a set and gang-cut its slots.
+- **Settings**: size, measured thickness, joint spacing (the triangle side), whether set A runs horizontally or vertically, overhang, base depth and relief, the two band heights, slot clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
+- **Template and checks**: the same nested-blank layout as grid mode, with every slot labelled with the two ribs that cross there. Checks cover material in each band, material between slots, cell openings, overhang limits, saw radius and sheet fit.
+
+### Hex (hexagons and triangles)
+
+Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular hexagons with small triangles between them (the trihexagonal tiling). A pure honeycomb can't be made from long slotted ribs, because every corner is a Y where three short edges meet. This pattern can: it is three sets of ribs (A, B and C) at 60°, each shifted so ribs only ever cross **two at a time**. Every joint is a simple half-lap, so it is easier to cut than Tri-grid.
+
+- **Joints**: the three sets are layered back, middle, front. Where two ribs cross, the one further forward is slotted from the back and the other from the front, with every slot bottom the same *slot height* above the back. So the back set has only front slots, the front set only back slots, and the middle set both. Assemble by standing the back set on its backs, then dropping the middle set and the front set in from the front. Because the ribs cross at 60°, the straight-cut slots are √3 × the ply thickness wide, which leaves small gaps: glue every joint.
+- **Built to be buildable**: slots are *joint spacing* (the hexagon side) apart on every rib, with the same *overhang* past the end slots, so one spacing jig cuts all three sets. Back-set and front-set ribs can each be gang-cut as one stack. Middle ribs come in two types (their slots alternate back/front starting on either side), and the template lists which ribs are which, so you cut each type as its own stack.
+- **Settings**: size, measured thickness, joint spacing, whether set A runs horizontally or vertically, overhang, base depth and relief, slot height and clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
+- **Template and checks**: the same nested-blank layout as the other rib modes, with the crossing rib named at every slot. Checks cover material above and below the slots, material between slots, triangle openings, overhang limits, saw radius and sheet fit.
+
 ## Config
   
 - **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.

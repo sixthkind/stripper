@@ -76,7 +76,7 @@ export interface GridPlan {
 let demo: Heightmap | null = null;
 
 /** The relief pattern as a field over the piece, 0..1. */
-export function gridField(g: GridDesign): (x: number, y: number) => number {
+export function gridField(g: Pick<GridDesign, 'width' | 'height' | 'thickness' | 'pattern'>): (x: number, y: number) => number {
   const W = Math.max(1, g.width);
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
@@ -231,8 +231,8 @@ function ribOutline(
 // ---------------------------------------------------------------------------
 // Nesting: rectangular blanks on plywood sheets.
 
-export interface BlankPlacement {
-  rib: GridRib;
+export interface BlankPlacement<R = GridRib> {
+  rib: R;
   sheet: number;
   /** Top-left of the blank on its sheet (sheet x along the width, y down from the top edge). */
   x: number;
@@ -254,53 +254,64 @@ export interface GridNest {
 export const BLANK_ALLOWANCE = 3;
 
 /**
- * Shelf-pack the blanks: each set's blanks share one height, laid along the sheet width
- * (several per shelf when they fit), shelves stacked down the sheet with a kerf between.
+ * Shelf-pack rectangular blanks onto sheets. Each group (one set of ribs) shares one blank
+ * height, so its blanks go on shelves of their own: longest first, first shelf with room,
+ * new shelves below the last one on the first sheet with space, kerf between everything.
  */
+export function packBlanks<R extends { length: number }>(
+  groups: { h: number; ribs: R[] }[],
+  sheet: { width: number; height: number },
+  kerf: number,
+): { placements: BlankPlacement<R>[]; sheets: number; overflow: R[] } {
+  const SW = Math.max(1, sheet.width);
+  const SH = Math.max(1, sheet.height);
+  const k = Math.max(0, kerf);
+  const placements: BlankPlacement<R>[] = [];
+  const overflow: R[] = [];
+  const shelves: { sheet: number; y: number; h: number; x: number; group: number }[] = [];
+  const bottoms: number[] = []; // next free y on each sheet (0 = empty)
+
+  groups.forEach(({ h, ribs }, gi) => {
+    const sorted = [...ribs].sort((p, q) => q.length - p.length);
+    for (const rib of sorted) {
+      const w = rib.length;
+      if (w > SW || h > SH) {
+        overflow.push(rib);
+        continue;
+      }
+      let shelf = shelves.find((s) => s.group === gi && s.x + k + w <= SW);
+      if (!shelf) {
+        let si = bottoms.findIndex((b) => b + k + h <= SH);
+        if (si < 0) {
+          si = bottoms.length;
+          bottoms.push(-k); // so the first shelf starts at y = 0
+        }
+        shelf = { sheet: si, y: bottoms[si] + k, h, x: -k, group: gi };
+        bottoms[si] = shelf.y + h;
+        shelves.push(shelf);
+      }
+      const x = shelf.x + k;
+      placements.push({ rib, sheet: shelf.sheet, x, y: shelf.y, w, h });
+      shelf.x = x + w;
+    }
+  });
+  return { placements, sheets: bottoms.length, overflow };
+}
+
+/** Rip every blank in a set to the same height and pack them onto sheets. */
 export function nestGrid(plan: GridPlan, g: GridDesign): GridNest {
-  const SW = Math.max(1, g.sheet.width);
-  const SH = Math.max(1, g.sheet.height);
-  const k = Math.max(0, g.kerf);
   const tallest = (ribs: GridRib[]) => Math.max(0, ...ribs.map((r) => r.maxDepth));
   const blankHeight: Record<RibSet, number> = {
     rows: Math.ceil(tallest(plan.rows) + BLANK_ALLOWANCE),
     cols: Math.ceil(tallest(plan.cols) + BLANK_ALLOWANCE),
   };
-  const placements: BlankPlacement[] = [];
-  const overflow: GridRib[] = [];
-  let sheet = 0;
-  let y = 0;
-  let x = 0;
-  let shelfH = 0;
-  let shelfSet: RibSet | null = null;
-  let used = false;
-
-  for (const rib of [...plan.rows, ...plan.cols]) {
-    const w = rib.length;
-    const h = blankHeight[rib.set];
-    if (w > SW || h > SH) {
-      overflow.push(rib);
-      continue;
-    }
-    const fitsShelf = used && shelfSet === rib.set && x + k + w <= SW;
-    if (fitsShelf) {
-      x += k;
-    } else {
-      // New shelf below the current one, or a new sheet.
-      const nextY = used ? y + shelfH + k : 0;
-      if (used && nextY + h > SH) {
-        sheet++;
-        y = 0;
-      } else {
-        y = nextY;
-      }
-      x = 0;
-      shelfH = h;
-      shelfSet = rib.set;
-    }
-    placements.push({ rib, sheet, x, y, w, h });
-    x += w;
-    used = true;
-  }
-  return { blankHeight, placements, sheets: used ? sheet + 1 : 0, overflow };
+  const packed = packBlanks(
+    [
+      { h: blankHeight.rows, ribs: plan.rows },
+      { h: blankHeight.cols, ribs: plan.cols },
+    ],
+    g.sheet,
+    g.kerf,
+  );
+  return { blankHeight, ...packed };
 }

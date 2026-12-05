@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { defaultDesign } from '../core/defaults';
 import { parseDesign, serializeDesign } from '../export/project';
-import type { Design, GridDesign, Paint, PatternConfig, PresetParams, Weave } from '../core/types';
+import type { Design, GridDesign, Paint, HexDesign, PatternConfig, PresetParams, TriDesign, Weave } from '../core/types';
 
 export type View = '3d' | 'room' | 'template' | 'split' | 'guide' | 'mounting';
 
@@ -21,6 +21,12 @@ interface State {
   updateGrid: (patch: Partial<GridDesign>) => void;
   updateGridPattern: (patch: Partial<PatternConfig>) => void;
   updateGridParams: (patch: Partial<PresetParams>) => void;
+  updateTri: (patch: Partial<TriDesign>) => void;
+  updateTriPattern: (patch: Partial<PatternConfig>) => void;
+  updateTriParams: (patch: Partial<PresetParams>) => void;
+  updateHex: (patch: Partial<HexDesign>) => void;
+  updateHexPattern: (patch: Partial<PatternConfig>) => void;
+  updateHexParams: (patch: Partial<PresetParams>) => void;
   setView: (v: View) => void;
   setHoverStrip: (i: number | null) => void;
   setSelectedKey: (id: string | null) => void;
@@ -67,6 +73,22 @@ export const useStore = create<State>((set) => ({
     set((s) => {
       const g = s.design.grid;
       return { design: { ...s.design, grid: { ...g, pattern: { ...g.pattern, params: { ...g.pattern.params, ...patch } } } } };
+    }),
+  updateTri: (patch) => set((s) => ({ design: { ...s.design, tri: { ...s.design.tri, ...patch } } })),
+  updateTriPattern: (patch) =>
+    set((s) => ({ design: { ...s.design, tri: { ...s.design.tri, pattern: { ...s.design.tri.pattern, ...patch } } } })),
+  updateTriParams: (patch) =>
+    set((s) => {
+      const g = s.design.tri;
+      return { design: { ...s.design, tri: { ...g, pattern: { ...g.pattern, params: { ...g.pattern.params, ...patch } } } } };
+    }),
+  updateHex: (patch) => set((s) => ({ design: { ...s.design, hex: { ...s.design.hex, ...patch } } })),
+  updateHexPattern: (patch) =>
+    set((s) => ({ design: { ...s.design, hex: { ...s.design.hex, pattern: { ...s.design.hex.pattern, ...patch } } } })),
+  updateHexParams: (patch) =>
+    set((s) => {
+      const g = s.design.hex;
+      return { design: { ...s.design, hex: { ...g, pattern: { ...g.pattern, params: { ...g.pattern.params, ...patch } } } } };
     }),
   setView: (view) => set({ view }),
   setHoverStrip: (hoverStrip) => set({ hoverStrip }),

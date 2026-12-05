@@ -4,12 +4,24 @@ Orientation for coding agents working on this repo. `README.md` is for end users
 
 ## What this is
 
-A browser-only design tool for plywood relief wall art. There are two modes, switched with **Strips | Grid** in the top bar (`design.mode`):
+A browser-only design tool for plywood relief wall art. There are four modes (`design.mode`). **Strips** and **Grid** are the main designs, switched with the segmented control in the top bar. **Tri-grid** and **Hex** are **experiments**: fully working, but kept in `src/experiments/` and listed under the top bar's "Experiments" menu, so there is room to try new patterns without touching the real designs.
 
 - **Strips** (the original): cut a sheet into strips along a series of curves, rotate every strip 90° and glue them face to face. The cut edges become the relief.
 - **Grid** (egg-crate): two sets of ribs standing on edge, crossing at 90° and joined with half-laps. Each rib has a straight back and a front edge that follows the relief.
+- **Tri-grid** (triaxial egg-crate): three rib sets (A, B, C) at 60° on a triangular lattice, so all three cross at every joint. The depth at each joint is split into back, middle and front bands.
+- **Hex** (trihexagonal): the same three 60° rib sets, shifted so only two cross at each joint, leaving regular hexagons with small triangles. Joints are plain half-laps at one slot height.
 
 The app shows a 3D model, a room preview at real scale, and cutting templates (on screen, SVG, tiled PDF). There is no backend. It deploys to GitHub Pages at `https://sixthkind.github.io/stripper/` on every push to `main` (`.github/workflows/deploy.yml`). The `/stripper/` base path is set in `vite.config.ts`.
+
+## Working with the experiments
+
+`src/experiments/` is a sandbox. Keep it from leaking into the main designs.
+
+- **Don't import from `src/experiments/` in main-design code.** The only allowed links are the `EXPERIMENTS` registry used by `ui/App.tsx` and `ui/FileMenu.tsx`.
+- **Experiment work stays in that folder.** The exceptions are the settings that must live in `core/` so saved projects keep loading: `TriDesign`/`HexDesign` in `core/types.ts`, `defaultTri`/`defaultHex` in `core/defaults.ts`, the `parseDesign` merge in `export/project.ts` and the `updateTri*`/`updateHex*` actions in `state/store.ts`. Those belong to the experiments even though they sit in `core/`.
+- **Don't copy patterns from the experiments into Strips or Grid** unless asked. `lattice.ts` and `latticeValidate.ts` are used only by the experiments.
+- **Changing shared helpers** (`packBlanks` in `core/grid.ts`, `sheetTemplate` in `export/gridTemplate.ts`, `RibAppShell`, `extrudeOutline`) can break the experiments. `npm test` covers them, so run it.
+- Unless the task is about an experiment, ignore the folder.
 
 ## Guiding principle: buildability first
 
@@ -39,10 +51,11 @@ React 18, TypeScript (strict), Vite 5, zustand 4, three.js 0.169 through `@react
 
 ```
 src/
-  core/      pure geometry and validation. No React, no three. Tested.
-  export/    template primitives, plus their SVG, PDF and project-file renderers
-  state/     zustand store (store.ts)
-  ui/        React components, three.js scenes, panels
+  core/         pure geometry and validation for the main designs. No React, no three. Tested.
+  export/       template primitives, plus their SVG, PDF and project-file renderers
+  state/        zustand store (store.ts)
+  ui/           React components, three.js scenes, panels
+  experiments/  Tri-grid and Hex: core, template, panels and apps in one folder, loaded on demand
 demo/        demo.json (loaded by the Demo menu item), README screenshots
 ```
 
@@ -74,7 +87,23 @@ GridDesign (design.grid)
   → validateGrid    gridValidate.ts  Issue[]
 ```
 
-`gridField` reuses the strip presets and heightmaps, so patterns look the same in both modes.
+`gridField` reuses the strip presets and heightmaps, so patterns look the same in both modes. `packBlanks` (in `grid.ts`) is the generic shelf packer that both rib modes use.
+
+### Tri-grid and Hex pipelines (`src/experiments`)
+
+Both 60° modes share `lattice.ts`. `buildLattice(design, spec)` lays ribs on a triangular lattice, prunes ribs with fewer than two joints, places slots, samples front profiles and builds outlines. A mode is only a `LatticeSpec`:
+- `centre`: centre the lattice on a point or on a triangle's centroid.
+- `hasLine(set, line)`: which lattice lines carry a rib.
+- `notch(set, here, layers)`: which half of the joint this rib cuts, as `{back, front}` heights.
+
+```
+TriDesign (design.tri)  → buildTriPlan (tri.ts)  → nestTri  → validateTri (triValidate.ts)
+HexDesign (design.hex)  → buildHexPlan (hex.ts)  → nestHex  → validateHex (hexValidate.ts)
+
+(all in src/experiments; the design types and defaults stay in core/types.ts and core/defaults.ts)
+```
+
+`nestLattice` and `validateLattice` (`latticeValidate.ts`, spacing / ends / saw radius / sheet fit) are shared; each mode adds only its joint checks. `notchedOutline` builds a rib outline with notches from the back and/or front and is general enough for new rib modes.
 
 ### Export (`src/export`)
 
@@ -85,7 +114,8 @@ All drawings use one primitive format: `Prim` / `TemplateDrawing` in `template.t
 
 So the three outputs always match. Drawing builders:
 - `template.ts`: strip cutting template
-- `gridTemplate.ts`: grid cutting template and build notes
+- `gridTemplate.ts`: `sheetTemplate` (generic sheets + blanks + outlines + notes, shared by rib modes) and the grid cutting template
+- `src/experiments/triTemplate.ts`: tri-grid cutting template and build notes; also exports `latticeLabels` and `lengthList`, shared with `hexTemplate.ts` (`src/experiments/hexTemplate.ts`: hex cutting template and build notes)
 - `alignment.ts`: glue guide
 - `mounting.ts`: backplate mounting template
 
@@ -97,18 +127,22 @@ So the three outputs always match. Drawing builders:
   - holds the `Design` and the current `View`
   - provides `update*` actions such as `updateGrid`, `updatePaint` and `updateWeave`
   - autosaves to localStorage under `stripart.design`
-- `ui/App.tsx`: `App` renders either `StripApp` or `GridApp` (`ui/GridApp.tsx`), depending on `design.mode`.
+- `ui/App.tsx`: `App` renders `StripApp` or `GridApp`, or an experiment's app from the `EXPERIMENTS` registry (`src/experiments/index.tsx`, loaded with `React.lazy`), depending on `design.mode`.
+- `ui/RibAppShell.tsx`: header, views (3D, template, room) and PDF/SVG export shared by `GridApp` and the experiments (it takes `experimental` to show an "Experiment" badge). Each mode app only computes its plan, nest, issues and template, then passes them in.
 - `ui/Model3D.tsx` and `ui/RoomPreview.tsx` are generic hosts. They take `bounds`, `plate` and the artwork as `children`.
 - The artwork is either:
   - `ui/Artwork3D.tsx`: strips, built by `stripGeometry.ts`. It also exports `BackplateMesh`.
-  - `ui/GridArtwork3D.tsx`: grid ribs, as `ExtrudeGeometry`.
+  - `ui/GridArtwork3D.tsx`: grid ribs. It exports the shared `extrudeOutline`, `placeRib`, `useWoodMaterials` and `pliesFor`.
+  - `src/experiments/TriArtwork3D.tsx`: tri-grid and hex ribs (any lattice plan), built from those helpers.
 - Panels:
   - `ParamsPanel.tsx`: strips
   - `GridPanel.tsx`: grid
+  - `src/experiments/LatticePanel.tsx`: the shared panel for the 60° modes; `TriPanel.tsx` and `HexPanel.tsx` only add their own joint fields
+  - `PatternSection.tsx`: the preset/image pattern section shared by the rib modes
   - `PaintPanel.tsx`, `BackplatePanel.tsx`
   - `PresetFields.tsx`: shared preset controls, `PRESET_PARAMS` and `PARAM_META`
   - `fields.tsx`: basic inputs
-- `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) and `ModeSwitch`. `PdfPreview.tsx` is the PDF preview dialog.
+- `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) and `ModeSwitch` (Strips / Grid, plus the Experiments menu built from `EXPERIMENTS`). `PdfPreview.tsx` is the PDF preview dialog.
 
 ## Conventions
 
@@ -124,6 +158,13 @@ So the three outputs always match. Drawing builders:
   - Slot width = thickness + clearance.
   - Every blank in a set has the same height (set max + `BLANK_ALLOWANCE`).
   - The `frontSet` gets slots from the back. The other set gets slots from the front.
+- **Tri-grid and Hex invariants.** These make one jig cut every rib; don't break them.
+  - Every rib's slots sit at `overhang + k·pitch` from its start, and its length is `2·overhang + (n−1)·pitch`.
+  - Slot width = √3 × thickness + clearance, because a straight slot has to let a 60° rib through.
+  - Tri-grid bands: back set solid 0..band1, middle band1..band2, front band2..front. The front set is chosen, and the next set in A→B→C order is the back set.
+  - Hex: lattice points with p and q both even are hexagon centres and carry no rib. Set A has ribs where q is odd, B where p is odd, C where p + q is odd, so exactly two ribs cross at every joint. The more forward layer is slotted from the back (0..slotHeight), the other from the front. The middle set therefore alternates, and its ribs come in two types (`middleTypes`).
+  - Joints are lattice points at least `overhang` from every edge. A rib must never reach a lattice point it isn't slotted for (a test checks this).
+  - The lattice is centred on a triangle's centroid, so no rib runs through the middle of a centred pattern.
 - **Core stays pure.** Geometry goes in `src/core` with tests. UI files only call it.
 - **Template text** goes through jsPDF Helvetica, which only covers Latin-1. Use ASCII labels (not `⇅`, `→` and so on) in anything that ends up in a PDF.
 - Keep comments short and focused on why. Match the existing code style.
@@ -138,12 +179,13 @@ So the three outputs always match. Drawing builders:
 - **New pattern preset:** add it to `core/patterns/presets.ts` and the `PresetName` type, then to `PRESET_PARAMS` and `PARAM_META` in `ui/PresetFields.tsx`.
 - **New check:** return an `Issue` from `core/validate.ts` (strips) or `core/gridValidate.ts` (grid). It shows up automatically in the Checks list.
 - **New template element:** push `Prim`s with an existing `PrimClass`. The screen, SVG and PDF renderers need no changes.
-- **New mode:** follow Grid. It needs:
+- **New experiment:** put it in `src/experiments/` (see `index.tsx` and `IDEAS.md`, which lists pattern ideas and the rules for what is buildable). Register it in `EXPERIMENTS`. Move it out to `core`/`ui` only if it becomes a main design.
+- **New mode:** follow Grid or Tri-grid. It needs:
   - its own design sub-object, default and `parseDesign` merge
   - a core plan module and a validate module, with tests
   - a template builder
   - a 3D artwork component rendered inside `Model3D` and `RoomPreview`
-  - a panel and an `XxxApp`, wired into `App` and `ModeSwitch`
+  - a panel and an `XxxApp` built on `RibAppShell`, wired into `App` and `ModeSwitch` (in `FileMenu.tsx`)
   - a README section
 
   Work out the build process first (see the principle above).
@@ -165,6 +207,10 @@ So the three outputs always match. Drawing builders:
 ## Current state and open items
 
 - **Basketweave** is still in Strips mode (`core/weave.ts`, `core/weave.test.ts`, the Basketweave section of `ParamsPanel`), even though the user found it unbuildable. It is a candidate for removal. Ask the user before deleting it.
+- **Experiments** (Tri-grid, Hex) stay separate on purpose while new patterns are tried. Pattern ideas and notes are in `src/experiments/IDEAS.md`.
+- **Tri-grid and Hex gaps:**
+  - Slots are straight cuts, so each joint has visible triangular gaps. Bevelled slot walls would be tighter but much harder to cut.
+  - Rib ends are square, not mitred to the piece edge.
 - **Grid gaps:**
   - no closed outer frame (the outer ribs stop half a cell past the last crossing)
   - no dog-bone corners for CNC

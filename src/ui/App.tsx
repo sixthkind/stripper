@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
@@ -20,6 +20,7 @@ import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
 import { FileMenu, ModeSwitch } from './FileMenu';
 import { GridApp } from './GridApp';
+import { EXPERIMENTS } from '../experiments';
 import { Segmented } from './fields';
 
 const SPLIT_HANDLE = 8;
@@ -44,7 +45,16 @@ function LayoutIcon({ target }: { target: 'rows' | 'cols' }) {
 
 export function App() {
   const mode = useStore((s) => s.design.mode);
-  return mode === 'grid' ? <GridApp /> : <StripApp />;
+  if (mode === 'grid') return <GridApp />;
+  const experiment = EXPERIMENTS.find((e) => e.mode === mode);
+  if (experiment) {
+    return (
+      <Suspense fallback={<div className="loading">Loading experiment…</div>}>
+        <experiment.App />
+      </Suspense>
+    );
+  }
+  return <StripApp />;
 }
 
 function StripApp() {

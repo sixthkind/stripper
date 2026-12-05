@@ -126,7 +126,7 @@ export interface Weave {
 }
 
 /** Which kind of piece is being designed. */
-export type DesignMode = 'strips' | 'grid';
+export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex';
 
 /**
  * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
@@ -172,9 +172,78 @@ export interface GridDesign {
   woodCols: WoodType;
 }
 
+
+/** The three rib directions of a tri-grid: A along the lattice axis, B at +60°, C at -60°. */
+export type TriSet = 'a' | 'b' | 'c';
+
+/** Settings shared by the 60° lattice modes (tri-grid and hex). */
+export interface LatticeDesign {
+  width: number;
+  height: number;
+  /** Measured plywood thickness. */
+  thickness: number;
+  /** Distance between neighbouring joints along every rib, mm. */
+  pitch: number;
+  /** Set A runs horizontally or vertically. */
+  orientation: 'horizontal' | 'vertical';
+  /** How far each rib runs past its end slots, mm. */
+  overhang: number;
+  baseDepth: number;
+  relief: number;
+  /** Added to the slot width (√3 × thickness) so ribs slide together. */
+  clearance: number;
+  /** The set that runs unbroken across the front. The next set (A→B→C→A) is the back set. */
+  frontSet: TriSet;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  samples: number;
+  pattern: PatternConfig;
+  woodA: WoodType;
+  woodB: WoodType;
+  woodC: WoodType;
+}
+
+/**
+ * Tri-grid (triaxial egg-crate): three sets of profiled ribs at 60° to each other, laid on
+ * the lines of a triangular lattice so all three cross at every joint.
+ *
+ * At each joint the depth is split into three bands: the back set is solid from the back
+ * up to band1, the middle set from band1 to band2, and the front set from band2 to the
+ * front. Each rib is slotted away where the other two are solid, so every rib drops in
+ * from the front, one set after another. Every slot has the same pitch along every rib
+ * and every rib overhangs its end slots by the same amount, so one slotting jig cuts all
+ * three sets. `pitch` is the triangle side.
+ *
+ * Space: x across (0..width), y up (0..height), z out from the back.
+ */
+export interface TriDesign extends LatticeDesign {
+  /** Top of the back set's band (height above the back), mm. */
+  band1: number;
+  /** Top of the middle set's band, mm. */
+  band2: number;
+}
+
+/**
+ * Hex (trihexagonal egg-crate): three rib sets at 60°, each shifted half a line spacing so
+ * ribs only ever cross two at a time. The cells are regular hexagons with small triangles
+ * between them; `pitch` is the side of both.
+ *
+ * Joints are half-laps with one slot height: at every crossing the rib further forward is
+ * slotted from the back (0..slotHeight) and the other from the front (slotHeight..front).
+ * The back set only has front slots, the front set only back slots, and the middle set
+ * alternates.
+ */
+export interface HexDesign extends LatticeDesign {
+  /** Height of every slot bottom above the back, mm. */
+  slotHeight: number;
+}
+
 export interface Design {
   mode: DesignMode;
   grid: GridDesign;
+  tri: TriDesign;
+  hex: HexDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */
