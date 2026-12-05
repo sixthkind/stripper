@@ -13,6 +13,16 @@ A browser-only design tool for plywood relief wall art. There are four modes (`d
 
 The app shows a 3D model, a room preview at real scale, and cutting templates (on screen, SVG, tiled PDF). There is no backend. It deploys to GitHub Pages at `https://sixthkind.github.io/stripper/` on every push to `main` (`.github/workflows/deploy.yml`). The `/stripper/` base path is set in `vite.config.ts`.
 
+## Working with the experiments
+
+`src/experiments/` is a sandbox. Keep it from leaking into the main designs.
+
+- **Don't import from `src/experiments/` in main-design code.** The only allowed links are the `EXPERIMENTS` registry used by `ui/App.tsx` and `ui/FileMenu.tsx`.
+- **Experiment work stays in that folder.** The exceptions are the settings that must live in `core/` so saved projects keep loading: `TriDesign`/`HexDesign` in `core/types.ts`, `defaultTri`/`defaultHex` in `core/defaults.ts`, the `parseDesign` merge in `export/project.ts` and the `updateTri*`/`updateHex*` actions in `state/store.ts`. Those belong to the experiments even though they sit in `core/`.
+- **Don't copy patterns from the experiments into Strips or Grid** unless asked. `lattice.ts` and `latticeValidate.ts` are used only by the experiments.
+- **Changing shared helpers** (`packBlanks` in `core/grid.ts`, `sheetTemplate` in `export/gridTemplate.ts`, `RibAppShell`, `extrudeOutline`) can break the experiments. `npm test` covers them, so run it.
+- Unless the task is about an experiment, ignore the folder.
+
 ## Guiding principle: buildability first
 
 The output is a real piece of plywood art built from the templates. **Every mode and feature must be practical to cut and assemble in a normal workshop** (jigsaw or bandsaw, table saw, clamps; optionally laser or CNC).
