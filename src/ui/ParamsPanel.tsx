@@ -234,6 +234,21 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
               }}
             />
             {hmError && <p className="err">{hmError}</p>}
+            {hm && (() => {
+              const imgH = L.finishedWidth * (hm.h / Math.max(1, hm.w));
+              const fit =
+                Math.abs(imgH - L.finishedHeight) < 1
+                  ? 'fits the piece exactly'
+                  : imgH < L.finishedHeight
+                    ? 'centred; its top and bottom edge rows continue to the strip ends'
+                    : 'centred; top and bottom are cropped';
+              return (
+                <p className="hint">
+                  Image spans the full width at its own proportions: {fmtLen(L.finishedWidth, u)} × {fmtLen(imgH, u)} on a{' '}
+                  {fmtLen(L.finishedWidth, u)} × {fmtLen(L.finishedHeight, u)} piece ({fit}).
+                </p>
+              );
+            })()}
             <div className="row">
               {hm && thumb ? (
                 <img className="thumb" src={thumb} alt={hm.name} />

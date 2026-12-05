@@ -30,13 +30,21 @@ export function buildCutPlan(d: Design): CutPlan {
   if (d.pattern.kind === 'heightmap') {
     const hm = d.pattern.heightmap ?? demoHeightmap();
     const sign = d.pattern.heightInvert ? -1 : 1;
+    // Keep the image's proportions: it spans the full finished width, so its height on the
+    // piece is width × (h / w). Centre it vertically; past its top/bottom the edge rows
+    // continue (sampleHeightmap clamps), which keeps the relief smooth to cut.
+    const imageHeight = layout.finishedWidth * (hm.h / Math.max(1, hm.w));
+    const vImg = ys.map((y) => (imageHeight > 0 ? 0.5 + (y - L / 2) / imageHeight : 0.5));
     let front = ys.map(() => 0);
     cuts.push({ x: front.slice(), kerf: 0 });
     for (let i = 0; i < n; i++) {
-      // Sample the image at the strip's centre in the assembled piece.
-      const { u } = at(i, 0.5);
+      // Images always fill the whole finished width (gaps included), so sample at the
+      // strip's centre as a fraction of the actual piece width — unlike procedural
+      // patterns, which keep a fixed scale so gaps don't stretch them.
+      const step = layout.thickness + layout.gap;
+      const u = layout.finishedWidth > 0 ? (i * step + layout.thickness / 2) / layout.finishedWidth : 0.5;
       const back = front.map((f, j) => {
-        const h = sampleHeightmap(hm, u, vs[j]);
+        const h = sampleHeightmap(hm, u, vImg[j]);
         return f + p + sign * A * (2 * h - 1);
       });
       strips.push({ index: i, front, back });

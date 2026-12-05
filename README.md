@@ -2,6 +2,8 @@
 
 A design tool for plywood strip art. You cut a sheet of plywood into strips along a series of curves, rotate every strip 90°, and glue the strips face to face to make a 3D relief.
 
+![./preview.png](./preview.png)
+
 Each cut forms the back edge of one strip and the front edge of the next, so the curves appear on both the front and the back of the finished piece. In the finished piece:
 
 - **width** is the number of strips × the plywood thickness
