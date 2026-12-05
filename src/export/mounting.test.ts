@@ -10,7 +10,7 @@ import { buildTiledPdf, layoutTiles } from './pdfTiled';
 import { templateToSvg } from './svg';
 
 function setup(preset: PresetName = 'flow', gap = 6, plateOn = true) {
-  const d: Design = { ...defaultDesign(), alignment: 'sheet', restOnBack: true, gap };
+  const d: Design = { ...defaultDesign(), straightEdges: true, alignment: 'sheet', restOnBack: true, gap };
   d.pattern = { ...d.pattern, preset };
   d.backplate = { ...d.backplate, enabled: plateOn, margin: 40 };
   const plan = buildCutPlan(d);
@@ -91,7 +91,7 @@ describe('mounting template', () => {
   });
 
   it('falls back to ¼ / ¾ points when strips are not resting on their backs', () => {
-    const d = defaultDesign(); // flat back alignment
+    const d = { ...defaultDesign(), alignment: 'back' as const }; // flat back alignment
     const plan = buildCutPlan(d);
     const asm = assemble(plan, d.alignment);
     const { box } = mountingBoard(d, asm);

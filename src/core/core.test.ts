@@ -7,7 +7,7 @@ import { validate } from './validate';
 import { evalKeyCurve } from './patterns/keyframes';
 import type { Design } from './types';
 
-const design = (patch: Partial<Design> = {}): Design => ({ ...defaultDesign(), ...patch });
+const design = (patch: Partial<Design> = {}): Design => ({ ...defaultDesign(), straightEdges: true, ...patch });
 const close = (a: number, b: number, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
 
 describe('dimensions', () => {
@@ -67,6 +67,10 @@ describe('cut plan', () => {
     expect(plan.cuts[0].x.every((x) => x === 0)).toBe(true);
     const last = plan.cuts[plan.cuts.length - 1];
     expect(new Set(last.x).size).toBe(1);
+  });
+
+  it('starts with wavy outer edges', () => {
+    expect(defaultDesign().straightEdges).toBe(false);
   });
 
   it('wavy outer cuts stay inside the sheet', () => {

@@ -15,7 +15,9 @@ import { parseDesign, serializeDesign } from '../export/project';
 import { ParamsPanel } from './ParamsPanel';
 import { Model3D } from './Model3D';
 import { TemplateView } from './TemplateView';
+import { TopbarMenu } from './TopbarMenu';
 import { Segmented } from './fields';
+import demoProject from '../../demo/demo.json';
 
 export function App() {
   const design = useStore((s) => s.design);
@@ -126,6 +128,10 @@ export function App() {
   };
   const saveProject = () =>
     downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), 'strip-art.json');
+  const loadDemo = () => {
+    if (!confirm('Load the demo project? This will replace your current design.')) return;
+    setDesign(parseDesign(JSON.stringify(demoProject)));
+  };
 
   const errors = issues.filter((i) => i.severity === 'error').length;
   const warnings = issues.filter((i) => i.severity === 'warning').length;
@@ -141,38 +147,40 @@ export function App() {
             { value: '3d', label: '3D model' },
             { value: 'template', label: 'Template' },
             { value: 'split', label: 'Split' },
-            { value: 'guide', label: 'Glue guide' },
+            { value: 'guide', label: 'Alignment' },
             { value: 'mounting', label: 'Mounting' },
           ]}
         />
         <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
-          {errors ? `${errors} error${errors > 1 ? 's' : ''}` : warnings ? `${warnings} warning${warnings > 1 ? 's' : ''}` : 'Cuttable'}
+          {errors ? `${errors} error${errors > 1 ? 's' : ''}` : warnings ? `${warnings} warning${warnings > 1 ? 's' : ''}` : 'All Good'}
         </span>
         <div className="spacer" />
-        <label className="check">
-          <input type="checkbox" checked={kerfLines} onChange={(e) => setKerfLines(e.target.checked)} /> Kerf lines
-        </label>
-        <button onClick={exportSvg} title="True-scale SVG for laser / CNC / large-format printing">
-          Export SVG
-        </button>
-        <button onClick={() => setPreview('template')} title="Preview the 1:1 cutting template tiled across printer pages">
-          Template PDF…
-        </button>
-        <button onClick={() => setPreview('guide')} title="Preview the glue guide: 1:1 outlines of each strip's ends plus offsets">
-          Guide PDF…
-        </button>
-        <button onClick={exportGuideSvg} title="Alignment guide as a true-scale SVG">
-          Guide SVG
-        </button>
-        <button onClick={() => setPreview('mounting')} title="Preview the 1:1 board template: strip footprints and glue + screw points">
-          Mounting PDF…
-        </button>
-        <button onClick={exportMountingSvg} title="Mounting template as a true-scale SVG">
-          Mounting SVG
-        </button>
-        <button onClick={saveProject}>Save</button>
-        <button onClick={() => fileRef.current?.click()}>Open</button>
-        <button onClick={() => confirm('Reset to the default design?') && reset()}>Reset</button>
+        <TopbarMenu label="Export">
+          <button onClick={() => setPreview('template')} title="Preview the 1:1 cutting template tiled across printer pages">
+            Template PDF
+          </button>
+          <button onClick={exportSvg} title="True-scale SVG for laser / CNC / large-format printing">
+            Template SVG
+          </button>
+          <button onClick={() => setPreview('guide')} title="Preview the alignment guide: 1:1 outlines of each strip's ends plus offsets">
+            Alignment PDF
+          </button>
+          <button onClick={exportGuideSvg} title="Alignment guide as a true-scale SVG">
+            Alignment SVG
+          </button>
+          <button onClick={() => setPreview('mounting')} title="Preview the 1:1 board template: strip footprints and glue + screw points">
+            Mounting PDF
+          </button>
+          <button onClick={exportMountingSvg} title="Mounting template as a true-scale SVG">
+            Mounting SVG
+          </button>
+        </TopbarMenu>
+        <TopbarMenu label="File">
+          <button onClick={saveProject}>Save</button>
+          <button onClick={() => fileRef.current?.click()}>Open</button>
+          <button onClick={loadDemo} title="Load the demo project">Demo</button>
+          <button onClick={() => confirm('Reset to the default design?') && reset()}>Reset</button>
+        </TopbarMenu>
         <input
           ref={fileRef}
           type="file"
@@ -202,7 +210,16 @@ export function App() {
             hoverStrip={hoverStrip} onHover={setHoverStrip} />
         )}
         {(view === 'template' || view === 'split') && (
-          <TemplateView drawing={screenTemplate} hoverStrip={hoverStrip} onHover={setHoverStrip} />
+          <TemplateView
+            drawing={screenTemplate}
+            hoverStrip={hoverStrip}
+            onHover={setHoverStrip}
+            extra={
+              <label className="check">
+                <input type="checkbox" checked={kerfLines} onChange={(e) => setKerfLines(e.target.checked)} /> Kerf lines
+              </label>
+            }
+          />
         )}
         {view === 'guide' && screenGuide && (
           <TemplateView

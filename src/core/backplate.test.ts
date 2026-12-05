@@ -9,7 +9,7 @@ import { buildTemplate } from '../export/template';
 
 describe('backplate', () => {
   it('sits directly behind the piece with an even border', () => {
-    const d = defaultDesign();
+    const d = { ...defaultDesign(), alignment: 'back' as const };
     const asm = assemble(buildCutPlan(d), d.alignment);
     const bp = { ...d.backplate, enabled: true, margin: 40, thickness: 12 };
     const b = plateBox(bp, asm);

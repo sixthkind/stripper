@@ -34,7 +34,7 @@ button:disabled { opacity: .5; cursor: default; }
 .topbar h1 { font-size: 15px; margin: 0 8px 0 0; }
 .spacer { flex: 1; }
 .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
-.badge.ok { background: var(--ok); } .badge.warning { background: var(--warn); } .badge.error { background: var(--err); }
+.badge.ok { background: var(--ok); color: #fff; } .badge.warning { background: var(--warn); } .badge.error { background: var(--err); }
 
 .panel { grid-area: panel; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding-bottom: 24px; }
 .section { border-bottom: 1px solid var(--line); }
@@ -63,6 +63,21 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button.active { background: var(--accent); color: var(--accent-ink); }
 
+.topbar-menu { position: relative; display: inline-flex; }
+.menu-trigger { display: inline-flex; align-items: center; gap: 4px; }
+.menu-trigger .caret { font-size: 10px; opacity: .6; }
+.menu-panel {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 40;
+  min-width: 150px; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .15);
+}
+.menu-panel button {
+  width: 100%; text-align: left; white-space: nowrap;
+  border: 0; border-radius: 5px; padding: 6px 10px; background: none;
+}
+.menu-panel button:hover { background: var(--bg); }
+
 .derived { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0 0; padding: 8px; background: var(--bg); border-radius: 6px; }
 .derived dt { color: var(--muted); } .derived dd { margin: 0; font-weight: 600; text-align: right; }
 
@@ -71,7 +86,7 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
 .issues li.error { border-color: var(--err); } .issues li.warning { border-color: var(--warn); } .issues li.info { border-color: #888; }
 
 .views { grid-area: views; display: grid; min-height: 0; min-width: 0; }
-.views.split { grid-template-columns: 1fr 1fr; }
+.views.split { grid-template-rows: 1fr 1fr; }
 .viewport3d, .template { position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .viewport3d > div:first-child { flex: 1; }
 .hud {

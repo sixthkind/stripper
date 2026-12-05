@@ -4,7 +4,7 @@ A design tool for plywood strip art. You cut a sheet of plywood into strips alon
 
 **[Use the Strip Art Designer online](https://sixthkind.github.io/stripper/)** — no installation required.
 
-![./preview.png](./preview.png)
+![./demo/preview.png](./demo/preview.png)
 
 
 ## Running
@@ -21,7 +21,7 @@ npm run build
 - **3D model** of the assembled piece, with plywood laminations, adjustable raking light, a wall with shadows, and orbit controls.
 - **Template view**: Shows the cuts on the original piece of woodcut to scale.
 
-![./template.png](./template.png)
+![./demo/template.png](./demo/template.png)
 - **Printer templates**: PDF or SVG, print templates to any printer to use a jigsaw to cut the patterns. You can also export the SVG to a laser cutter, CNC or plotter.
 - **End alignment guide**: a 1:1 outline of the strips' bottom and top ends, useful for alignmentment if your design doesn't have a flat back.
 - **Mounting template**: a 1:1 outline template of the backplate, with crosshairs for where to drill and mount strips where they contact the backplate, needed for designs with gaps.

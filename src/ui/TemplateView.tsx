@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { TemplateDrawing } from '../export/template';
 import { templateToSvg } from '../export/svg';
 
@@ -8,19 +8,22 @@ interface Props {
   onHover: (i: number | null) => void;
   /** Text in the toolbar; defaults to the sheet size. */
   caption?: string;
+  /** Extra controls shown in the toolbar. */
+  extra?: ReactNode;
 }
 
-export function TemplateView({ drawing, hoverStrip, onHover, caption }: Props) {
+export function TemplateView({ drawing, hoverStrip, onHover, caption, extra }: Props) {
   const [zoom, setZoom] = useState(1);
   const svg = useMemo(() => templateToSvg(drawing, { trueScale: false, hover: hoverStrip }), [drawing, hoverStrip]);
 
   return (
     <div className="template">
       <div className="hud">
-        <button onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
+        <button onClick={() => setZoom((z) => Math.max(0.25, z / 1.5))}>−</button>
         <span>{Math.round(zoom * 100)}%</span>
         <button onClick={() => setZoom((z) => Math.min(12, z * 1.5))}>+</button>
         <button onClick={() => setZoom(1)}>Fit</button>
+        {extra}
         <span className="muted">
           {caption ?? `Sheet ${drawing.width.toFixed(0)} × ${drawing.height.toFixed(0)} mm`}
           {hoverStrip !== null && ` · strip ${hoverStrip + 1}`}

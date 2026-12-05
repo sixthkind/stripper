@@ -5,7 +5,7 @@ import { assemble, polygonCentroid, restingPose } from './assembly';
 import type { Design, PresetName } from './types';
 
 function design(preset: PresetName = 'wave', patch: Partial<Design> = {}): Design {
-  const d = { ...defaultDesign(), alignment: 'sheet' as const, amplitude: 15, ...patch };
+  const d = { ...defaultDesign(), straightEdges: true, alignment: 'sheet' as const, amplitude: 15, ...patch };
   d.pattern = { ...d.pattern, preset };
   return d;
 }
