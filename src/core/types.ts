@@ -108,7 +108,142 @@ export interface PatternConfig {
   heightInvert: boolean;
 }
 
+export type WeaveFlip = 'end' | 'face' | 'both';
+export type WeavePattern = 'checker' | 'rows' | 'columns';
+
+/**
+ * Basketweave: after cutting the strips, crosscut every strip straight across into blocks
+ * and flip alternate blocks.
+ */
+export interface Weave {
+  enabled: boolean;
+  /** Blocks per strip (number of crosscuts + 1). */
+  blocks: number;
+  /** 'end' = turned end for end (profile mirrored along the strip); 'face' = turned over front to back. */
+  flip: WeaveFlip;
+  /** Which blocks flip: checkerboard, alternate rows of blocks, or alternate strips. */
+  pattern: WeavePattern;
+}
+
+/** Which kind of piece is being designed. */
+export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex';
+
+/**
+ * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
+ * interlock with half-lap slots. Every rib's back edge is straight (it sits on the wall
+ * or backplate) and its front edge follows the relief surface.
+ *
+ * Grid space: x = across the piece (0..width), y = up (0..height), z = out from the back.
+ * "Rows" are the horizontal ribs (running along x); "columns" the vertical ones.
+ */
+export interface GridDesign {
+  /** Finished outer size of the grid, mm. */
+  width: number;
+  height: number;
+  /** Measured plywood thickness: sets slot width and rib thickness. */
+  thickness: number;
+  /** Number of horizontal ribs. */
+  rows: number;
+  /** Number of vertical ribs. */
+  cols: number;
+  /** Shallowest rib height (depth from the back), mm. */
+  baseDepth: number;
+  /** Extra depth where the pattern is highest, mm. */
+  relief: number;
+  /**
+   * Height of every slot bottom above the back, mm. It is the same for all crossings, so
+   * each set of ribs can be clamped together and its slots gang-cut in one go.
+   */
+  slotHeight: number;
+  /** Added to the thickness for the slot width, so ribs slide together. */
+  clearance: number;
+  /** The set that runs unbroken across the front. It gets the back slots; the other set front slots. */
+  frontSet: 'rows' | 'cols';
+  /** Plywood sheet the rib blanks are ripped from. Ribs run along its width. */
+  sheet: { width: number; height: number };
+  kerf: number;
+  /** Tightest radius your saw can follow on the profiles. */
+  minRadius: number;
+  /** Samples along each rib profile. */
+  samples: number;
+  /** Relief pattern: presets or an image (hand-drawn key curves are strip-only). */
+  pattern: PatternConfig;
+  woodRows: WoodType;
+  woodCols: WoodType;
+}
+
+
+/** The three rib directions of a tri-grid: A along the lattice axis, B at +60°, C at -60°. */
+export type TriSet = 'a' | 'b' | 'c';
+
+/** Settings shared by the 60° lattice modes (tri-grid and hex). */
+export interface LatticeDesign {
+  width: number;
+  height: number;
+  /** Measured plywood thickness. */
+  thickness: number;
+  /** Distance between neighbouring joints along every rib, mm. */
+  pitch: number;
+  /** Set A runs horizontally or vertically. */
+  orientation: 'horizontal' | 'vertical';
+  /** How far each rib runs past its end slots, mm. */
+  overhang: number;
+  baseDepth: number;
+  relief: number;
+  /** Added to the slot width (√3 × thickness) so ribs slide together. */
+  clearance: number;
+  /** The set that runs unbroken across the front. The next set (A→B→C→A) is the back set. */
+  frontSet: TriSet;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  samples: number;
+  pattern: PatternConfig;
+  woodA: WoodType;
+  woodB: WoodType;
+  woodC: WoodType;
+}
+
+/**
+ * Tri-grid (triaxial egg-crate): three sets of profiled ribs at 60° to each other, laid on
+ * the lines of a triangular lattice so all three cross at every joint.
+ *
+ * At each joint the depth is split into three bands: the back set is solid from the back
+ * up to band1, the middle set from band1 to band2, and the front set from band2 to the
+ * front. Each rib is slotted away where the other two are solid, so every rib drops in
+ * from the front, one set after another. Every slot has the same pitch along every rib
+ * and every rib overhangs its end slots by the same amount, so one slotting jig cuts all
+ * three sets. `pitch` is the triangle side.
+ *
+ * Space: x across (0..width), y up (0..height), z out from the back.
+ */
+export interface TriDesign extends LatticeDesign {
+  /** Top of the back set's band (height above the back), mm. */
+  band1: number;
+  /** Top of the middle set's band, mm. */
+  band2: number;
+}
+
+/**
+ * Hex (trihexagonal egg-crate): three rib sets at 60°, each shifted half a line spacing so
+ * ribs only ever cross two at a time. The cells are regular hexagons with small triangles
+ * between them; `pitch` is the side of both.
+ *
+ * Joints are half-laps with one slot height: at every crossing the rib further forward is
+ * slotted from the back (0..slotHeight) and the other from the front (slotHeight..front).
+ * The back set only has front slots, the front set only back slots, and the middle set
+ * alternates.
+ */
+export interface HexDesign extends LatticeDesign {
+  /** Height of every slot bottom above the back, mm. */
+  slotHeight: number;
+}
+
 export interface Design {
+  mode: DesignMode;
+  grid: GridDesign;
+  tri: TriDesign;
+  hex: HexDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */
@@ -145,6 +280,7 @@ export interface Design {
    */
   restOnBack: boolean;
   backplate: Backplate;
+  weave: Weave;
   pattern: PatternConfig;
   paint: Paint;
 }

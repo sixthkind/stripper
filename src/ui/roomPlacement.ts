@@ -19,7 +19,7 @@ export interface ArtworkPlacement {
  * x = 0 and vertically on `artCenterY`, with its rear-most surface 2 mm in front of the wall.
  * Real scale: no scaling is applied, the group is only translated.
  */
-export function getArtworkPlacement(assembly: Assembly, plate: PlateBox | null, artCenterY: number): ArtworkPlacement {
+export function getArtworkPlacement(assembly: Pick<Assembly, 'bounds'>, plate: PlateBox | null, artCenterY: number): ArtworkPlacement {
   const { min, max } = assembly.bounds;
   const x0 = plate ? plate.x0 : min[0];
   const x1 = plate ? plate.x1 : max[0];

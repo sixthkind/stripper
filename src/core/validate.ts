@@ -1,5 +1,6 @@
 import type { CutPlan, Design } from './types';
 import type { AssembledStrip, Assembly } from './assembly';
+import { blockCount } from './weave';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -99,6 +100,25 @@ export function validate(d: Design, plan: CutPlan): Issue[] {
   if (d.pitch <= 0 || d.sheet.thickness <= 0) {
     push({ severity: 'error', message: 'Pitch and thickness must be positive.' });
   }
+  if (d.weave.enabled) {
+    const n = blockCount(d.weave, plan.ys.length);
+    const blockLen = layout.sheetLength / n;
+    if (blockLen < 20) {
+      push({
+        severity: 'warning',
+        message: `Basketweave blocks are only ${fmt(blockLen)} mm long, which is small to cut and glue safely. Use fewer blocks.`,
+      });
+    }
+    if (n > 1 && d.kerf > 0) {
+      push({
+        severity: 'info',
+        message: `The ${n - 1} crosscuts remove ${((n - 1) * d.kerf).toFixed(1)} mm in total, so the finished piece is that much shorter than shown.`,
+      });
+    }
+    if (d.alignment === 'sheet' && d.restOnBack) {
+      push({ severity: 'info', message: 'Rest on back is off while basketweave is on.' });
+    }
+  }
   if (d.dimMode === 'finished') {
     const diff = layout.finishedWidth - d.finished.width;
     if (Math.abs(diff) > 0.5) {
@@ -132,7 +152,7 @@ export function isRocking(s: AssembledStrip, asm: Assembly): boolean {
  */
 export function validateAssembly(d: Design, asm: Assembly): Issue[] {
   const issues: Issue[] = [];
-  if (d.alignment !== 'sheet' || !d.restOnBack) return issues;
+  if (d.alignment !== 'sheet' || !d.restOnBack || d.weave.enabled) return issues;
   for (const s of asm.strips) {
     if (!s.contactsAlong || !isRocking(s, asm)) continue;
     const [a, b] = s.contactsAlong;

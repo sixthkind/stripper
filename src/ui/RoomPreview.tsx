@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { Assembly } from '../core/assembly';
-import type { Backplate, Paint } from '../core/types';
 import type { PlateBox } from '../core/backplate';
-import { Artwork3D } from './Artwork3D';
 import { RoomScene, ROOM_PRESETS, type RoomKind } from './RoomScene';
 import { getArtworkPlacement } from './roomPlacement';
 import { Segmented } from './fields';
 
 interface Props {
-  assembly: Assembly;
-  plies: number;
-  paint: Paint;
-  backplate: Backplate;
+  /** Extents of the piece in its own coordinates. */
+  bounds: Assembly['bounds'];
   /** Backplate extents, or null when there is no backplate. */
   plate: PlateBox | null;
+  /** The artwork, drawn in the same coordinates as `bounds`. */
+  children: ReactNode;
 }
 
 type RoomPreset = (typeof ROOM_PRESETS)[RoomKind];
@@ -47,7 +45,7 @@ function CameraRig({ preset, resetKey }: { preset: RoomPreset; resetKey: number 
   return null;
 }
 
-export function RoomPreview({ assembly, plies, paint, backplate, plate }: Props) {
+export function RoomPreview({ bounds, plate, children }: Props) {
   const [room, setRoom] = useState<RoomKind>('living');
   const [wallColor, setWallColor] = useState(ROOM_PRESETS.living.wallColor);
   const [resetKey, setResetKey] = useState(0);
@@ -59,8 +57,8 @@ export function RoomPreview({ assembly, plies, paint, backplate, plate }: Props)
 
   const preset = ROOM_PRESETS[room];
   const placement = useMemo(
-    () => getArtworkPlacement(assembly, plate, preset.artCenterY),
-    [assembly, plate, preset.artCenterY],
+    () => getArtworkPlacement({ bounds }, plate, preset.artCenterY),
+    [bounds, plate, preset.artCenterY],
   );
 
   const width = Math.round(placement.width);
@@ -113,13 +111,7 @@ export function RoomPreview({ assembly, plies, paint, backplate, plate }: Props)
           <directionalLight position={[-1800, 2400, 1600]} intensity={0.35} />
           <RoomScene kind={room} wallColor={wallColor} />
           <group position={placement.position}>
-            <Artwork3D
-              assembly={assembly}
-              plies={plies}
-              paint={paint}
-              backplate={backplate}
-              plate={plate}
-            />
+            {children}
           </group>
           <OrbitControls
             makeDefault

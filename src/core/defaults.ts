@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Backplate, Design, Paint } from './types';
+import type { Backplate, Design, GridDesign, HexDesign, Paint, TriDesign, Weave } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -29,8 +29,111 @@ export function defaultPaint(): Paint {
   };
 }
 
+export function defaultWeave(): Weave {
+  return { enabled: false, blocks: 4, flip: 'end', pattern: 'checker' };
+}
+
+export function defaultGrid(): GridDesign {
+  return {
+    width: 800,
+    height: 800,
+    thickness: 12,
+    rows: 9,
+    cols: 9,
+    baseDepth: 40,
+    relief: 80,
+    slotHeight: 20,
+    clearance: 0.3,
+    frontSet: 'rows',
+    sheet: { width: 2440, height: 1220 },
+    kerf: 2,
+    minRadius: 15,
+    samples: 120,
+    pattern: {
+      kind: 'preset',
+      preset: 'ripple',
+      params: { ...DEFAULT_PRESET_PARAMS, frequency: 1.5, phaseStep: 0, falloff: 1 },
+      keys: defaultKeys(),
+      keySmooth: true,
+      heightmap: null,
+      heightInvert: false,
+    },
+    woodRows: 'birch',
+    woodCols: 'birch',
+  };
+}
+
+export function defaultTri(): TriDesign {
+  return {
+    width: 900,
+    height: 800,
+    thickness: 12,
+    pitch: 120,
+    orientation: 'horizontal',
+    overhang: 30,
+    baseDepth: 60,
+    relief: 70,
+    band1: 20,
+    band2: 40,
+    clearance: 0.3,
+    frontSet: 'a',
+    sheet: { width: 2440, height: 1220 },
+    kerf: 2,
+    minRadius: 15,
+    samples: 120,
+    pattern: {
+      kind: 'preset',
+      preset: 'ripple',
+      params: { ...DEFAULT_PRESET_PARAMS, frequency: 1.5, phaseStep: 0, falloff: 1 },
+      keys: defaultKeys(),
+      keySmooth: true,
+      heightmap: null,
+      heightInvert: false,
+    },
+    woodA: 'birch',
+    woodB: 'birch',
+    woodC: 'birch',
+  };
+}
+
+export function defaultHex(): HexDesign {
+  return {
+    width: 900,
+    height: 800,
+    thickness: 12,
+    pitch: 80,
+    orientation: 'horizontal',
+    overhang: 30,
+    baseDepth: 60,
+    relief: 70,
+    slotHeight: 30,
+    clearance: 0.3,
+    frontSet: 'a',
+    sheet: { width: 2440, height: 1220 },
+    kerf: 2,
+    minRadius: 15,
+    samples: 120,
+    pattern: {
+      kind: 'preset',
+      preset: 'ripple',
+      params: { ...DEFAULT_PRESET_PARAMS, frequency: 1.5, phaseStep: 0, falloff: 1 },
+      keys: defaultKeys(),
+      keySmooth: true,
+      heightmap: null,
+      heightInvert: false,
+    },
+    woodA: 'birch',
+    woodB: 'birch',
+    woodC: 'birch',
+  };
+}
+
 export function defaultDesign(): Design {
   return {
+    mode: 'strips',
+    grid: defaultGrid(),
+    tri: defaultTri(),
+    hex: defaultHex(),
     units: 'mm',
     dimMode: 'sheet',
     sheet: { width: 1220, length: 600, thickness: 18 },
@@ -47,6 +150,7 @@ export function defaultDesign(): Design {
     alignment: 'sheet',
     restOnBack: true,
     backplate: defaultBackplate(),
+    weave: defaultWeave(),
     paint: defaultPaint(),
     pattern: {
       kind: 'preset',

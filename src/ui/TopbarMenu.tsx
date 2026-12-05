@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Small dropdown for the top bar. Closes on outside click, Escape, or item selection. */
-export function TopbarMenu({ label, children }: { label: string; children: ReactNode }) {
+export function TopbarMenu({ label, active, children }: { label: string; active?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -25,7 +25,7 @@ export function TopbarMenu({ label, children }: { label: string; children: React
     <div className="topbar-menu" ref={ref}>
       <button
         type="button"
-        className="menu-trigger"
+        className={active ? 'menu-trigger active' : 'menu-trigger'}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
