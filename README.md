@@ -19,6 +19,7 @@ npm run build
 ## Features
 
 - **3D model** of the assembled piece, with plywood laminations, adjustable raking light, a wall with shadows, and orbit controls.
+- **Room preview**: see the current piece at real scale in an interactive living room, bedroom or kitchen, with orbit controls and a one-click camera reset.
 - **Template view**: Shows the cuts on the original piece of woodcut to scale.
 
 ![./demo/template.png](./demo/template.png)

@@ -14,6 +14,7 @@ import { buildTiledPdf, type PageOrientation, type PaperSize } from '../export/p
 import { parseDesign, serializeDesign } from '../export/project';
 import { ParamsPanel } from './ParamsPanel';
 import { Model3D } from './Model3D';
+import { RoomPreview } from './RoomPreview';
 import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
 import { Segmented } from './fields';
@@ -206,6 +207,7 @@ export function App() {
             { value: 'split', label: 'Split' },
             { value: 'guide', label: 'Alignment' },
             { value: 'mounting', label: 'Mounting' },
+            { value: 'room', label: 'Preview' },
           ]}
         />
         <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
@@ -257,6 +259,15 @@ export function App() {
       </header>
       <ParamsPanel plan={plan} issues={issues} plate={plate} />
       <main ref={viewsRef} className={`views ${view}`} style={splitStyle}>
+        {view === 'room' && (
+          <RoomPreview
+            assembly={assembly}
+            plies={design.plies}
+            paint={design.paint}
+            backplate={design.backplate}
+            plate={plate}
+          />
+        )}
         {(view === '3d' || view === 'split') && (
           <Model3D
             assembly={assembly}
