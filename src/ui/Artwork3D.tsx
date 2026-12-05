@@ -65,6 +65,7 @@ function paintedFaces(p: Paint): Record<StripFace, boolean> {
 function StripMesh({
   strip,
   ys,
+  length,
   count,
   paint,
   mats,
@@ -72,6 +73,8 @@ function StripMesh({
 }: {
   strip: AssembledStrip;
   ys: number[];
+  /** Full strip length, for paint gradients (a block's `ys` covers only part of it). */
+  length?: number;
   count: number;
   paint: Paint;
   mats: MaterialSet;
@@ -79,7 +82,7 @@ function StripMesh({
 }) {
   const painted = useMemo(() => paintedFaces(paint), [paint]);
   const geo = useMemo(() => {
-    const L = ys[ys.length - 1] || 1;
+    const L = length || ys[ys.length - 1] || 1;
     // Natural face-veneer tones, varied per strip so the stack reads as separate pieces.
     const tones = WOODS[paint.wood].face;
     const tone = lin(tones[strip.index % tones.length]);
@@ -94,7 +97,7 @@ function StripMesh({
       return face === 'side' ? tone : [1, 1, 1];
     };
     return buildStripGeometry(strip, ys, colorAt);
-  }, [strip, ys, count, paint, painted]);
+  }, [strip, ys, length, count, paint, painted]);
   useEffect(() => () => geo.dispose(), [geo]);
 
   const material = useMemo(() => {
@@ -120,7 +123,7 @@ function StripMesh({
 }
 
 /** A flat board behind the piece: wood (grain faces, ply edges) or painted. */
-function BackplateMesh({ bp, box, plyThickness }: { bp: Backplate; box: PlateBox; plyThickness: number }) {
+export function BackplateMesh({ bp, box, plyThickness }: { bp: Backplate; box: PlateBox; plyThickness: number }) {
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
   const t = box.z1 - box.z0;
@@ -181,17 +184,32 @@ export function Artwork3D({ assembly, plies, paint, backplate, plate, hoverStrip
 
   return (
     <group>
-      {assembly.strips.map((s) => (
-        <StripMesh
-          key={s.index}
-          strip={s}
-          ys={assembly.ys}
-          count={assembly.strips.length}
-          paint={paint}
-          mats={hoverStrip === s.index ? hoverMats : mats}
-          onHover={onHover}
-        />
-      ))}
+      {assembly.strips.map((s) =>
+        s.blocks ? (
+          s.blocks.map((b) => (
+            <StripMesh
+              key={`${s.index}-${b.index}`}
+              strip={{ ...s, yFront: b.yFront, zFront: b.zFront, yBack: b.yBack, zBack: b.zBack }}
+              ys={assembly.ys.slice(b.j0, b.j1 + 1)}
+              length={assembly.ys[assembly.ys.length - 1]}
+              count={assembly.strips.length}
+              paint={paint}
+              mats={hoverStrip === s.index ? hoverMats : mats}
+              onHover={onHover}
+            />
+          ))
+        ) : (
+          <StripMesh
+            key={s.index}
+            strip={s}
+            ys={assembly.ys}
+            count={assembly.strips.length}
+            paint={paint}
+            mats={hoverStrip === s.index ? hoverMats : mats}
+            onHover={onHover}
+          />
+        ),
+      )}
       {plate && <BackplateMesh bp={backplate} box={plate} plyThickness={plyThickness} />}
     </group>
   );

@@ -1,3 +1,4 @@
+import { blockBounds, blockCount, isFlipped } from '../core/weave';
 import type { CutPlan, Design } from '../core/types';
 import { formatRanges, paintAt, paintSchedule, TARGET_LABEL } from '../core/paint';
 
@@ -93,23 +94,36 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     }
   });
 
-  // Labels: strip number plus a chevron pointing at the edge that faces FRONT.
-  const rows = Math.max(2, Math.round(L / 180));
+  // Basketweave crosscuts: straight lines across the sheet at the block boundaries.
+  const weave = d.weave.enabled;
+  const bounds = weave ? blockBounds(ys.length, blockCount(d.weave, ys.length)) : [];
+  for (let k = 1; k < bounds.length - 1; k++) {
+    const y = Y(ys[bounds[k]]);
+    prims.push({ k: 'poly', cls: 'cut', pts: [[0, y], [r2(W), y]] });
+  }
+
+  // Labels: strip number plus a chevron pointing at the edge that faces FRONT. With
+  // basketweave, one label per block: strip number, block letter, and F when it flips.
+  const rows = weave ? bounds.length - 1 : Math.max(2, Math.round(L / 180));
   for (const s of strips) {
     let minW = Infinity;
     for (let j = 0; j < s.front.length; j++) minW = Math.min(minW, s.back[j] - s.front[j]);
     const size = Math.max(2.5, Math.min(9, d.pitch * 0.3, minW * 0.5));
     for (let r = 0; r < rows; r++) {
-      const frac = (r + 0.5) / rows;
-      const j = Math.round(frac * (ys.length - 1));
+      const j = weave
+        ? Math.round((bounds[r] + bounds[r + 1]) / 2)
+        : Math.round(((r + 0.5) / rows) * (ys.length - 1));
       const cx = (s.front[j] + s.back[j]) / 2;
       const cy = Y(ys[j]);
-      prims.push({ k: 'text', cls: 'label', x: r2(cx), y: r2(cy + size * 0.35), size, text: String(s.index + 1), anchor: 'middle' });
+      const text = weave
+        ? `${s.index + 1}${String.fromCharCode(97 + (r % 26))}${isFlipped(s.index, r, d.weave.pattern) ? ' F' : ''}`
+        : String(s.index + 1);
+      prims.push({ k: 'text', cls: 'label', x: r2(cx), y: r2(cy + size * 0.35), size, text, anchor: 'middle' });
       if (painted) {
         // Paint swatch to the right of the number (colour at this height on the strip).
         const hex = paintAt(paint, s.index, n, L > 0 ? ys[j] / L : 0);
         if (hex) {
-          const digits = String(s.index + 1).length;
+          const digits = text.length;
           const sw = size * 0.7;
           prims.push({ k: 'swatch', x: r2(cx + size * 0.35 * digits + size * 0.2), y: r2(cy - sw / 2), size: r2(sw), fill: hex });
         }
@@ -151,7 +165,10 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     y: base + 7,
     size: 4,
     text: (opts.plate ? `Backplate: cut ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}). ` : '') +
-      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.' +
+      (weave
+        ? ` Basketweave: after cutting the strips, crosscut along the straight lines, keep the blocks in order (a = bottom), and ${d.weave.flip === 'end' ? 'turn each F block end for end' : d.weave.flip === 'face' ? 'turn each F block over front to back' : 'turn each F block end for end and over front to back'}.`
+        : ''),
     anchor: 'start',
   });
   // 100 mm scale bar.

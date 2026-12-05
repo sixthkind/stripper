@@ -13,7 +13,7 @@ export interface PlateBox {
 }
 
 /** The backplate sits directly behind the piece's rear-most point, with an even border. */
-export function plateBox(bp: Backplate, asm: Assembly): PlateBox {
+export function plateBox(bp: Backplate, asm: Pick<Assembly, 'bounds'>): PlateBox {
   const { min, max } = asm.bounds;
   const m = Math.max(0, bp.margin);
   return {

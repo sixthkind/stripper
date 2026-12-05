@@ -108,7 +108,73 @@ export interface PatternConfig {
   heightInvert: boolean;
 }
 
+export type WeaveFlip = 'end' | 'face' | 'both';
+export type WeavePattern = 'checker' | 'rows' | 'columns';
+
+/**
+ * Basketweave: after cutting the strips, crosscut every strip straight across into blocks
+ * and flip alternate blocks.
+ */
+export interface Weave {
+  enabled: boolean;
+  /** Blocks per strip (number of crosscuts + 1). */
+  blocks: number;
+  /** 'end' = turned end for end (profile mirrored along the strip); 'face' = turned over front to back. */
+  flip: WeaveFlip;
+  /** Which blocks flip: checkerboard, alternate rows of blocks, or alternate strips. */
+  pattern: WeavePattern;
+}
+
+/** Which kind of piece is being designed. */
+export type DesignMode = 'strips' | 'grid';
+
+/**
+ * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
+ * interlock with half-lap slots. Every rib's back edge is straight (it sits on the wall
+ * or backplate) and its front edge follows the relief surface.
+ *
+ * Grid space: x = across the piece (0..width), y = up (0..height), z = out from the back.
+ * "Rows" are the horizontal ribs (running along x); "columns" the vertical ones.
+ */
+export interface GridDesign {
+  /** Finished outer size of the grid, mm. */
+  width: number;
+  height: number;
+  /** Measured plywood thickness: sets slot width and rib thickness. */
+  thickness: number;
+  /** Number of horizontal ribs. */
+  rows: number;
+  /** Number of vertical ribs. */
+  cols: number;
+  /** Shallowest rib height (depth from the back), mm. */
+  baseDepth: number;
+  /** Extra depth where the pattern is highest, mm. */
+  relief: number;
+  /**
+   * Height of every slot bottom above the back, mm. It is the same for all crossings, so
+   * each set of ribs can be clamped together and its slots gang-cut in one go.
+   */
+  slotHeight: number;
+  /** Added to the thickness for the slot width, so ribs slide together. */
+  clearance: number;
+  /** The set that runs unbroken across the front. It gets the back slots; the other set front slots. */
+  frontSet: 'rows' | 'cols';
+  /** Plywood sheet the rib blanks are ripped from. Ribs run along its width. */
+  sheet: { width: number; height: number };
+  kerf: number;
+  /** Tightest radius your saw can follow on the profiles. */
+  minRadius: number;
+  /** Samples along each rib profile. */
+  samples: number;
+  /** Relief pattern: presets or an image (hand-drawn key curves are strip-only). */
+  pattern: PatternConfig;
+  woodRows: WoodType;
+  woodCols: WoodType;
+}
+
 export interface Design {
+  mode: DesignMode;
+  grid: GridDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */
@@ -145,6 +211,7 @@ export interface Design {
    */
   restOnBack: boolean;
   backplate: Backplate;
+  weave: Weave;
   pattern: PatternConfig;
   paint: Paint;
 }

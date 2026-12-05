@@ -1,21 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { Assembly } from '../core/assembly';
-import type { Backplate, Paint } from '../core/types';
 import type { PlateBox } from '../core/backplate';
-import { Artwork3D } from './Artwork3D';
 
 interface Props {
-  assembly: Assembly;
-  plies: number;
-  paint: Paint;
-  backplate: Backplate;
+  /** Extents of the piece in its own coordinates. */
+  bounds: Assembly['bounds'];
   /** Backplate extents, or null when there is no backplate. */
   plate: PlateBox | null;
-  hoverStrip: number | null;
-  onHover: (i: number | null) => void;
+  /** The artwork, drawn in the same coordinates as `bounds`. */
+  children: ReactNode;
 }
 function FitCamera({ size, fitKey }: { size: number; fitKey: string }) {
   const { camera, controls } = useThree();
@@ -36,14 +32,14 @@ function FitCamera({ size, fitKey }: { size: number; fitKey: string }) {
   return null;
 }
 
-export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, onHover }: Props) {
+export function Model3D({ bounds, plate, children }: Props) {
   const [azimuth, setAzimuth] = useState(115);
   const [elevation, setElevation] = useState(30);
   const [wall, setWall] = useState(true);
   const [wallColor, setWallColor] = useState('#f2efe9');
   const [fitNonce, setFitNonce] = useState(0);
 
-  const { min, max } = assembly.bounds;
+  const { min, max } = bounds;
   const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const size = plate
     ? Math.max(plate.x1 - plate.x0, plate.y1 - plate.y0, 1)
@@ -83,15 +79,7 @@ export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, 
         />
         <directionalLight position={[-lightPos[0], -lightPos[1] * 0.3, lightPos[2]]} intensity={0.25} />
         <group position={[-center[0], -center[1], -center[2]]}>
-          <Artwork3D
-            assembly={assembly}
-            plies={plies}
-            paint={paint}
-            backplate={backplate}
-            plate={plate}
-            hoverStrip={hoverStrip}
-            onHover={onHover}
-          />
+          {children}
           {wall && (
             <mesh position={[center[0], center[1], wallZ]} receiveShadow>
               <planeGeometry args={[size * 4, size * 4]} />

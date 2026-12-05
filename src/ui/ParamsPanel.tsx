@@ -1,42 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store';
-import { PRESET_LABELS } from '../core/patterns/presets';
-import type { CutPlan, PresetName, PresetParams } from '../core/types';
+import type { CutPlan } from '../core/types';
 import type { Issue } from '../core/validate';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
 import { KeyframeEditor } from './KeyframeEditor';
+import { PresetFields } from './PresetFields';
 import { PaintPanel } from './PaintPanel';
 import { BackplatePanel } from './BackplatePanel';
 import type { PlateBox } from '../core/backplate';
 import { heightmapThumb, loadHeightmap } from './loadImage';
 
-type ParamKey = Exclude<keyof PresetParams, 'taper'>;
-
-const PARAM_META: Record<ParamKey, { label: string; min: number; max: number; step: number; hint: string }> = {
-  frequency: { label: 'Waves along strip', min: 0, max: 12, step: 0.1, hint: 'Cycles along the strip length' },
-  phaseStep: { label: 'Phase shift per cut', min: -0.25, max: 0.25, step: 0.001, hint: 'How far the wave moves from one cut to the next (cycles). This creates the relief.' },
-  across: { label: 'Waves across', min: 0, max: 8, step: 0.05, hint: 'Cycles across the width of the piece' },
-  falloff: { label: 'Falloff', min: 0, max: 8, step: 0.1, hint: 'How quickly the ripple fades with distance' },
-  cx: { label: 'Centre (across)', min: 0, max: 1, step: 0.01, hint: '0 = left, 1 = right' },
-  cy: { label: 'Centre (along)', min: 0, max: 1, step: 0.01, hint: '0 = bottom, 1 = top' },
-  seed: { label: 'Seed', min: 1, max: 999, step: 1, hint: 'Random seed' },
-  octaves: { label: 'Detail (octaves)', min: 1, max: 6, step: 1, hint: 'Layers of finer noise added on top. 1 = smooth swells; more = more texture.' },
-  roughness: { label: 'Roughness', min: 0.1, max: 0.9, step: 0.01, hint: 'How strong each finer layer is' },
-  warp: { label: 'Flow / warp', min: 0, max: 4, step: 0.05, hint: 'Bends the noise into swirling, flowing ribbons' },
-};
-
-const PRESET_PARAMS: Record<PresetName, ParamKey[]> = {
-  wave: ['frequency', 'phaseStep'],
-  standing: ['frequency', 'across', 'phaseStep'],
-  ripple: ['frequency', 'phaseStep', 'falloff', 'cx', 'cy'],
-  perlin: ['frequency', 'across', 'warp', 'octaves', 'roughness', 'phaseStep', 'seed'],
-  flow: ['frequency', 'across', 'warp', 'octaves', 'roughness', 'phaseStep', 'seed'],
-  noise: ['frequency', 'across', 'phaseStep', 'seed'],
-  chirp: ['frequency', 'phaseStep'],
-  diamond: ['frequency', 'phaseStep'],
-};
-
-function Section({ title, children, open = true }: { title: string; children: React.ReactNode; open?: boolean }) {
+export function Section({ title, children, open = true }: { title: string; children: React.ReactNode; open?: boolean }) {
   return (
     <details className="section" open={open}>
       <summary>{title}</summary>
@@ -136,9 +110,9 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
           ]}
         />
         {d.alignment === 'sheet' && (
-          <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
-            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
-            Rest on back (flat for board mounting)
+          <label className="check" title={d.weave.enabled ? 'Not available while basketweave is on: flipped blocks change how a strip rests.' : 'Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.'}>
+            <input type="checkbox" checked={d.restOnBack && !d.weave.enabled} disabled={d.weave.enabled} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
+            Rest on back (flat for board mounting){d.weave.enabled ? ' (off with basketweave)' : ''}
           </label>
         )}
         <label className="check">
@@ -154,6 +128,40 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
         </details>
       </Section>
 
+      <Section title="Basketweave">
+        <label className="check" title="Crosscut every strip straight across into blocks and flip alternate blocks for a woven, checkerboard relief.">
+          <input type="checkbox" checked={d.weave.enabled} onChange={(e) => s.updateWeave({ enabled: e.target.checked })} />
+          Crosscut strips into blocks and flip alternate ones
+        </label>
+        {d.weave.enabled && (
+          <>
+            <NumberField label="Blocks per strip" value={d.weave.blocks} min={2} max={20} step={1} slider onChange={(blocks) => s.updateWeave({ blocks: Math.round(blocks) })} hint="Each strip is crosscut into this many equal blocks" />
+            <Segmented
+              value={d.weave.flip}
+              onChange={(flip) => s.updateWeave({ flip })}
+              options={[
+                { value: 'end', label: 'End for end' },
+                { value: 'face', label: 'Turn over' },
+                { value: 'both', label: 'Both' },
+              ]}
+            />
+            {d.weave.flip !== 'end' && d.alignment !== 'sheet' && (
+              <p className="hint">Turning blocks over only changes the relief with "Follow cut pattern" alignment.</p>
+            )}
+            <Select
+              label="Which blocks flip"
+              value={d.weave.pattern}
+              onChange={(pattern) => s.updateWeave({ pattern })}
+              options={[
+                { value: 'checker', label: 'Checkerboard' },
+                { value: 'rows', label: 'Alternate rows' },
+                { value: 'columns', label: 'Alternate strips' },
+              ]}
+            />
+          </>
+        )}
+      </Section>
+
       <Section title="Pattern">
         <Segmented
           value={d.pattern.kind}
@@ -166,40 +174,7 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
         />
         {d.pattern.kind === 'preset' && (
           <>
-            <Select
-              label="Preset"
-              value={d.pattern.preset}
-              onChange={(preset) => s.updatePattern({ preset })}
-              options={(Object.keys(PRESET_LABELS) as PresetName[]).map((value) => ({ value, label: PRESET_LABELS[value] }))}
-            />
-            {PRESET_PARAMS[d.pattern.preset].map((key) => {
-              const m = PARAM_META[key];
-              return (
-                <NumberField
-                  key={key}
-                  label={m.label}
-                  hint={m.hint}
-                  value={d.pattern.params[key]}
-                  min={m.min}
-                  max={m.max}
-                  step={m.step}
-                  slider
-                  onChange={(v) => s.updateParams({ [key]: v } as Partial<PresetParams>)}
-                />
-              );
-            })}
-            {PRESET_PARAMS[d.pattern.preset].includes('seed') && (
-              <button
-                title="Generate a new random variation"
-                onClick={() => s.updateParams({ seed: 1 + Math.floor(Math.random() * 999) })}
-              >
-                🎲 New random pattern
-              </button>
-            )}
-            <label className="check">
-              <input type="checkbox" checked={d.pattern.params.taper} onChange={(e) => s.updateParams({ taper: e.target.checked })} />
-              Taper towards the sides
-            </label>
+            <PresetFields pattern={d.pattern} onPattern={s.updatePattern} onParams={s.updateParams} />
           </>
         )}
         {d.pattern.kind === 'keyframes' && (

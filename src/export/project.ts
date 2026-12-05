@@ -20,6 +20,17 @@ export function parseDesign(text: string): Design {
     finished: { ...base.finished, ...(src.finished ?? {}) },
     paint: { ...base.paint, ...(src.paint ?? {}) },
     backplate: { ...base.backplate, ...(src.backplate ?? {}) },
+    weave: { ...base.weave, ...(src.weave ?? {}) },
+    grid: {
+      ...base.grid,
+      ...(src.grid ?? {}),
+      sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
+      pattern: {
+        ...base.grid.pattern,
+        ...(src.grid?.pattern ?? {}),
+        params: { ...base.grid.pattern.params, ...(src.grid?.pattern?.params ?? {}) },
+      },
+    },
     pattern: {
       ...base.pattern,
       ...(src.pattern ?? {}),

@@ -27,6 +27,15 @@ npm run build
 - **End alignment guide**: a 1:1 outline of the strips' bottom and top ends, useful for alignmentment if your design doesn't have a flat back.
 - **Mounting template**: a 1:1 outline template of the backplate, with crosshairs for where to drill and mount strips where they contact the backplate, needed for designs with gaps.
 
+## Grid mode (egg-crate)
+
+Switch **Strips | Grid** in the top bar to design a different kind of piece: two sets of plywood ribs standing on edge that cross at 90° and slot together with half-lap joints. Each rib's back edge is straight (it sits on the wall) and its front edge follows the relief.
+
+- **Settings**: finished width and height, measured ply thickness, number of horizontal and vertical ribs, base depth plus relief, slot height and clearance, which set runs unbroken across the front, and a pattern (the same presets, or an image heightmap).
+- **Built to be buildable**: every slot bottom sits at the same height above the back, and each set's slots are in the same places on every rib. Every blank in a set is ripped to the same height. So you can clamp a whole set into a stack and gang-cut all its slots at once, before cutting any curves.
+- **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
+- **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
+
 ## Config
   
 - **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.

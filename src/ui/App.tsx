@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPoint
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
+import { applyWeave } from '../core/weave';
 import { validate, validateAssembly } from '../core/validate';
 import { plateBox } from '../core/backplate';
 import { WOODS } from '../core/wood';
@@ -11,14 +12,15 @@ import { buildMountingTemplate, mountingCover } from '../export/mounting';
 import { PdfPreview } from './PdfPreview';
 import { downloadBlob, templateToSvg } from '../export/svg';
 import { buildTiledPdf, type PageOrientation, type PaperSize } from '../export/pdfTiled';
-import { parseDesign, serializeDesign } from '../export/project';
 import { ParamsPanel } from './ParamsPanel';
 import { Model3D } from './Model3D';
 import { RoomPreview } from './RoomPreview';
+import { Artwork3D } from './Artwork3D';
 import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
+import { FileMenu, ModeSwitch } from './FileMenu';
+import { GridApp } from './GridApp';
 import { Segmented } from './fields';
-import demoProject from '../../demo/demo.json';
 
 const SPLIT_HANDLE = 8;
 
@@ -41,13 +43,16 @@ function LayoutIcon({ target }: { target: 'rows' | 'cols' }) {
 }
 
 export function App() {
+  const mode = useStore((s) => s.design.mode);
+  return mode === 'grid' ? <GridApp /> : <StripApp />;
+}
+
+function StripApp() {
   const design = useStore((s) => s.design);
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const hoverStrip = useStore((s) => s.hoverStrip);
   const setHoverStrip = useStore((s) => s.setHoverStrip);
-  const setDesign = useStore((s) => s.setDesign);
-  const reset = useStore((s) => s.reset);
 
   const [kerfLines, setKerfLines] = useState(false);
   const [paper, setPaper] = useState<PaperSize>('a4');
@@ -56,13 +61,17 @@ export function App() {
   const [orientation, setOrientation] = useState<PageOrientation>('auto');
   const [splitRatio, setSplitRatio] = useState(0.5);
   const [splitDirection, setSplitDirection] = useState<'rows' | 'cols'>('rows');
-  const fileRef = useRef<HTMLInputElement>(null);
   const viewsRef = useRef<HTMLElement>(null);
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
   const assembly = useMemo(
-    () => assemble(plan, design.alignment, { restOnBack: design.restOnBack }),
-    [plan, design.alignment, design.restOnBack],
+    () =>
+      applyWeave(
+        assemble(plan, design.alignment, { restOnBack: design.restOnBack && !design.weave.enabled }),
+        design.weave,
+        design.alignment,
+      ),
+    [plan, design.alignment, design.restOnBack, design.weave],
   );
   const plate = useMemo(
     () => (design.backplate.enabled ? plateBox(design.backplate, assembly) : null),
@@ -150,12 +159,6 @@ export function App() {
     const g = buildAlignmentGuide(design, plan, assembly, { fills: false });
     downloadBlob(new Blob([templateToSvg(g, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-alignment-guide.svg');
   };
-  const saveProject = () =>
-    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), 'strip-art.json');
-  const loadDemo = () => {
-    if (!confirm('Load the demo project? This will replace your current design.')) return;
-    setDesign(parseDesign(JSON.stringify(demoProject)));
-  };
 
   const startSplitDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = viewsRef.current;
@@ -198,6 +201,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <h1>Strip Art Designer</h1>
+        <ModeSwitch />
         <Segmented<View>
           value={view}
           onChange={setView}
@@ -234,48 +238,27 @@ export function App() {
             Mounting SVG
           </button>
         </TopbarMenu>
-        <TopbarMenu label="File">
-          <button onClick={saveProject}>Save</button>
-          <button onClick={() => fileRef.current?.click()}>Open</button>
-          <button onClick={loadDemo} title="Load the demo project">Demo</button>
-          <button onClick={() => confirm('Reset to the default design?') && reset()}>Reset</button>
-        </TopbarMenu>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (!f) return;
-            try {
-              setDesign(parseDesign(await f.text()));
-            } catch (err) {
-              alert(`Could not open project: ${(err as Error).message}`);
-            }
-          }}
-        />
+        <FileMenu />
       </header>
       <ParamsPanel plan={plan} issues={issues} plate={plate} />
       <main ref={viewsRef} className={`views ${view}`} style={splitStyle}>
         {view === 'room' && (
-          <RoomPreview
-            assembly={assembly}
-            plies={design.plies}
-            paint={design.paint}
-            backplate={design.backplate}
-            plate={plate}
-          />
+          <RoomPreview bounds={assembly.bounds} plate={plate}>
+            <Artwork3D assembly={assembly} plies={design.plies} paint={design.paint} backplate={design.backplate} plate={plate} />
+          </RoomPreview>
         )}
         {(view === '3d' || view === 'split') && (
-          <Model3D
-            assembly={assembly}
-            plies={design.plies}
-            paint={design.paint}
-            backplate={design.backplate}
-            plate={plate}
-            hoverStrip={hoverStrip} onHover={setHoverStrip} />
+          <Model3D bounds={assembly.bounds} plate={plate}>
+            <Artwork3D
+              assembly={assembly}
+              plies={design.plies}
+              paint={design.paint}
+              backplate={design.backplate}
+              plate={plate}
+              hoverStrip={hoverStrip}
+              onHover={setHoverStrip}
+            />
+          </Model3D>
         )}
         {view === 'split' && (
           <div
