@@ -7,7 +7,7 @@ import { validate } from './validate';
 import { evalKeyCurve } from './patterns/keyframes';
 import type { Design } from './types';
 
-const design = (patch: Partial<Design> = {}): Design => ({ ...defaultDesign(), straightEdges: true, ...patch });
+const design = (patch: Partial<Design> = {}): Design => ({ ...defaultDesign(), straightEdges: true, gap: 0, ...patch });
 const close = (a: number, b: number, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
 
 describe('dimensions', () => {

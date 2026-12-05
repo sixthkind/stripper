@@ -35,7 +35,7 @@ export function defaultDesign(): Design {
     dimMode: 'sheet',
     sheet: { width: 1220, length: 600, thickness: 18 },
     finished: { width: 600, height: 600 },
-    gap: 0,
+    gap: 15,
     kerf: 2,
     pitch: 40,
     amplitude: 12,

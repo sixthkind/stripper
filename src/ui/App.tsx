@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
@@ -19,6 +19,26 @@ import { TopbarMenu } from './TopbarMenu';
 import { Segmented } from './fields';
 import demoProject from '../../demo/demo.json';
 
+const SPLIT_HANDLE = 8;
+
+function LayoutIcon({ target }: { target: 'rows' | 'cols' }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      {target === 'rows' ? (
+        <>
+          <rect x="2" y="1.5" width="12" height="5.5" rx="1" fill="none" stroke="currentColor" />
+          <rect x="2" y="9" width="12" height="5.5" rx="1" fill="none" stroke="currentColor" />
+        </>
+      ) : (
+        <>
+          <rect x="1.5" y="2" width="5.5" height="12" rx="1" fill="none" stroke="currentColor" />
+          <rect x="9" y="2" width="5.5" height="12" rx="1" fill="none" stroke="currentColor" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function App() {
   const design = useStore((s) => s.design);
   const view = useStore((s) => s.view);
@@ -33,7 +53,10 @@ export function App() {
   const [preview, setPreview] = useState<'template' | 'guide' | 'mounting' | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [orientation, setOrientation] = useState<PageOrientation>('auto');
+  const [splitRatio, setSplitRatio] = useState(0.5);
+  const [splitDirection, setSplitDirection] = useState<'rows' | 'cols'>('rows');
   const fileRef = useRef<HTMLInputElement>(null);
+  const viewsRef = useRef<HTMLElement>(null);
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
   const assembly = useMemo(
@@ -133,6 +156,40 @@ export function App() {
     setDesign(parseDesign(JSON.stringify(demoProject)));
   };
 
+  const startSplitDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = viewsRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const horizontal = splitDirection === 'cols';
+    const free = (horizontal ? rect.width : rect.height) - SPLIT_HANDLE;
+    if (free <= 0) return;
+    const onMove = (ev: globalThis.PointerEvent) => {
+      const pos = horizontal ? ev.clientX - rect.left : ev.clientY - rect.top;
+      const ratio = (pos - SPLIT_HANDLE / 2) / free;
+      setSplitRatio(Math.min(0.85, Math.max(0.15, ratio)));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = horizontal ? 'col-resize' : 'row-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const splitStyle =
+    view === 'split'
+      ? splitDirection === 'rows'
+        ? { gridTemplateRows: `minmax(0, ${splitRatio}fr) ${SPLIT_HANDLE}px minmax(0, ${1 - splitRatio}fr)` }
+        : { gridTemplateColumns: `minmax(0, ${splitRatio}fr) ${SPLIT_HANDLE}px minmax(0, ${1 - splitRatio}fr)`, gridTemplateRows: '1fr' }
+      : undefined;
+
   const errors = issues.filter((i) => i.severity === 'error').length;
   const warnings = issues.filter((i) => i.severity === 'warning').length;
 
@@ -199,7 +256,7 @@ export function App() {
         />
       </header>
       <ParamsPanel plan={plan} issues={issues} plate={plate} />
-      <main className={`views ${view}`}>
+      <main ref={viewsRef} className={`views ${view}`} style={splitStyle}>
         {(view === '3d' || view === 'split') && (
           <Model3D
             assembly={assembly}
@@ -209,6 +266,16 @@ export function App() {
             plate={plate}
             hoverStrip={hoverStrip} onHover={setHoverStrip} />
         )}
+        {view === 'split' && (
+          <div
+            className={`split-handle ${splitDirection === 'rows' ? 'rows' : 'cols'}`}
+            role="separator"
+            aria-orientation={splitDirection === 'rows' ? 'horizontal' : 'vertical'}
+            aria-label="Resize split view"
+            title="Drag to resize"
+            onPointerDown={startSplitDrag}
+          />
+        )}
         {(view === 'template' || view === 'split') && (
           <TemplateView
             drawing={screenTemplate}
@@ -216,8 +283,20 @@ export function App() {
             onHover={setHoverStrip}
             extra={
               <label className="check">
-                <input type="checkbox" checked={kerfLines} onChange={(e) => setKerfLines(e.target.checked)} /> Kerf lines
+                <input type="checkbox" checked={kerfLines} onChange={(e) => setKerfLines(e.target.checked)} /> Kerf
               </label>
+            }
+            actions={
+              view === 'split' ? (
+                <button
+                  className="icon-button"
+                  onClick={() => setSplitDirection((d) => (d === 'rows' ? 'cols' : 'rows'))}
+                  title={splitDirection === 'rows' ? 'Switch to side-by-side layout' : 'Switch to top-and-bottom layout'}
+                  aria-label={splitDirection === 'rows' ? 'Switch to side-by-side layout' : 'Switch to top-and-bottom layout'}
+                >
+                  <LayoutIcon target={splitDirection === 'rows' ? 'cols' : 'rows'} />
+                </button>
+              ) : undefined
             }
           />
         )}

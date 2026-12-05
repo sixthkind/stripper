@@ -182,6 +182,7 @@ export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, 
   const [azimuth, setAzimuth] = useState(115);
   const [elevation, setElevation] = useState(30);
   const [wall, setWall] = useState(true);
+  const [wallColor, setWallColor] = useState('#8d8a84');
   const [fitNonce, setFitNonce] = useState(0);
 
   const plyTex = useMemo(() => makePlyTexture(plies, paint.wood), [plies, paint.wood]);
@@ -258,7 +259,7 @@ export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, 
           {wall && (
             <mesh position={[center[0], center[1], wallZ]} receiveShadow>
               <planeGeometry args={[size * 4, size * 4]} />
-              <meshStandardMaterial color="#8d8a84" roughness={0.95} />
+              <meshStandardMaterial color={wallColor} roughness={0.95} />
             </mesh>
           )}
         </group>
@@ -276,6 +277,13 @@ export function Model3D({ assembly, plies, paint, backplate, plate, hoverStrip, 
         </label>
         <label className="check">
           <input type="checkbox" checked={wall} onChange={(e) => setWall(e.target.checked)} /> Wall
+          <input
+            type="color"
+            value={wallColor}
+            onChange={(e) => setWallColor(e.target.value)}
+            title="Wall colour"
+            aria-label="Wall colour"
+          />
         </label>
         <button onClick={() => setFitNonce((n) => n + 1)}>Reset view</button>
         <span className="muted">Relief depth {depth.toFixed(0)} mm</span>

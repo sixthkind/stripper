@@ -54,7 +54,7 @@ describe('gaps between strips', () => {
   }
 
   it('sheet mode keeps strip count and widens the piece', () => {
-    const d = defaultDesign();
+    const d = { ...defaultDesign(), gap: 0 };
     const a = resolveLayout(d);
     const b = resolveLayout({ ...d, gap: 5 });
     expect(b.stripCount).toBe(a.stripCount);
