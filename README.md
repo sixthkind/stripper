@@ -28,6 +28,9 @@ npm run build
   - alignment lines A/B to draw across the sheet before cutting.
 
   Hovering a strip highlights it in both views. Use **Split** to see the model and the template together.
+
+![./template.png](./template.png)
+  
 - **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
 - **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
 - **Gap between strips**: a slider that spaces the strips apart in the finished piece (with spacers). The pattern is laid out across the finished piece in real millimetres, so gaps leave out slices of it instead of stretching it:
