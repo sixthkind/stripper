@@ -2,13 +2,10 @@
 
 A design tool for plywood strip art. You cut a sheet of plywood into strips along a series of curves, rotate every strip 90°, and glue the strips face to face to make a 3D relief.
 
+**[Use the Strip Art Designer online](https://sixthkind.github.io/stripper/)** — no installation required.
+
 ![./preview.png](./preview.png)
 
-Each cut forms the back edge of one strip and the front edge of the next, so the curves appear on both the front and the back of the finished piece. In the finished piece:
-
-- **width** is the number of strips × the plywood thickness
-- **height** is the length of the strips
-- **depth / relief** comes from how each strip's width changes along its length.
 
 ## Running
 
@@ -22,14 +19,14 @@ npm run build
 ## Features
 
 - **3D model** of the assembled piece, with plywood laminations, adjustable raking light, a wall with shadows, and orbit controls.
-- **Template view**: the sheet with every cut to scale. It shows:
-  - the strip numbers
-  - a `<` chevron pointing to the edge that faces front
-  - alignment lines A/B to draw across the sheet before cutting.
-
-  Hovering a strip highlights it in both views. Use **Split** to see the model and the template together.
+- **Template view**: Shows the cuts on the original piece of woodcut to scale.
 
 ![./template.png](./template.png)
+- **Printer templates**: PDF or SVG, print templates to any printer to use a jigsaw to cut the patterns. You can also export the SVG to a laser cutter, CNC or plotter.
+- **End alignment guide**: a 1:1 outline of the strips' bottom and top ends, useful for alignmentment if your design doesn't have a flat back.
+- **Mounting template**: a 1:1 outline template of the backplate, with crosshairs for where to drill and mount strips where they contact the backplate, needed for designs with gaps.
+
+## Config
   
 - **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
 - **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
