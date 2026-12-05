@@ -1,0 +1,172 @@
+# AGENTS.md
+
+Orientation for coding agents working on this repo. `README.md` is for end users (features and settings); this file covers how the code fits together and how to change it safely.
+
+## What this is
+
+A browser-only design tool for plywood relief wall art. There are two modes, switched with **Strips | Grid** in the top bar (`design.mode`):
+
+- **Strips** (the original): cut a sheet into strips along a series of curves, rotate every strip 90° and glue them face to face. The cut edges become the relief.
+- **Grid** (egg-crate): two sets of ribs standing on edge, crossing at 90° and joined with half-laps. Each rib has a straight back and a front edge that follows the relief.
+
+The app shows a 3D model, a room preview at real scale, and cutting templates (on screen, SVG, tiled PDF). There is no backend. It deploys to GitHub Pages at `https://sixthkind.github.io/stripper/` on every push to `main` (`.github/workflows/deploy.yml`). The `/stripper/` base path is set in `vite.config.ts`.
+
+## Guiding principle: buildability first
+
+The output is a real piece of plywood art built from the templates. **Every mode and feature must be practical to cut and assemble in a normal workshop** (jigsaw or bandsaw, table saw, clamps; optionally laser or CNC).
+
+- Before writing geometry, work out the workshop process: cut order, what can be gang-cut, jigs, tolerances, joint strength, how the pieces go together.
+- Then make the template, the checks and the build notes support that process, and explain it in plain numbered steps.
+- History: a "basketweave" mode (crosscut the strips into blocks and flip alternate blocks) looked fine in 3D, but the user rejected it as unbuildable. Grid mode replaced it as the second technique. Don't repeat that mistake.
+
+## Commands
+
+```bash
+npm install
+npm run dev        # Vite dev server, http://localhost:5173/stripper/
+npm test           # vitest run (node environment, no DOM)
+npm run typecheck  # tsc --noEmit
+npm run build      # typecheck + vite build into dist/
+```
+
+Before calling a change done, run `npm test` and `npm run build`. Both must pass.
+
+## Stack
+
+React 18, TypeScript (strict), Vite 5, zustand 4, three.js 0.169 through `@react-three/fiber` and `@react-three/drei`, jsPDF 2.5, vitest 2. Dependency versions are pinned exactly; keep them that way.
+
+## Layout and data flow
+
+```
+src/
+  core/      pure geometry and validation. No React, no three. Tested.
+  export/    template primitives, plus their SVG, PDF and project-file renderers
+  state/     zustand store (store.ts)
+  ui/        React components, three.js scenes, panels
+demo/        demo.json (loaded by the Demo menu item), README screenshots
+```
+
+### Strips pipeline (`src/core`)
+
+```
+Design
+  → resolveLayout        dimensions.ts   sheet vs finished size, strip count
+  → buildCutPlan         cuts.ts         cut curves and strips on the sheet
+  → assemble             assembly.ts     rotate and place strips in 3D (alignment, rest on back)
+  → applyWeave           weave.ts        basketweave (no-op when disabled)
+  → validate / validateAssembly  validate.ts   Issue[] (error | warning | info)
+```
+
+Patterns are in `core/patterns/`:
+- `presets.ts` (`presetDisplacement`)
+- `keyframes.ts` (hand-drawn key curves)
+- `heightmap.ts` (images)
+- `perlin.ts`
+
+Paint is in `paint.ts`, wood looks in `wood.ts`, and the backplate box in `backplate.ts`.
+
+### Grid pipeline (`src/core`)
+
+```
+GridDesign (design.grid)
+  → buildGridPlan   grid.ts          rib positions, profiles, slots, outlines
+  → nestGrid        grid.ts          rectangular blanks shelf-packed onto sheets
+  → validateGrid    gridValidate.ts  Issue[]
+```
+
+`gridField` reuses the strip presets and heightmaps, so patterns look the same in both modes.
+
+### Export (`src/export`)
+
+All drawings use one primitive format: `Prim` / `TemplateDrawing` in `template.ts`, with `PrimClass` values `sheet | strip | cut | kerf | reg | mark | label | note`. The same drawing is rendered:
+- on screen by `ui/TemplateView.tsx`
+- to SVG by `templateToSvg` in `svg.ts`
+- to a tiled PDF by `buildTiledPdf` in `pdfTiled.ts`
+
+So the three outputs always match. Drawing builders:
+- `template.ts`: strip cutting template
+- `gridTemplate.ts`: grid cutting template and build notes
+- `alignment.ts`: glue guide
+- `mounting.ts`: backplate mounting template
+
+`project.ts` handles save and load. `serializeDesign` writes the design, and `parseDesign` deep-merges defaults so old project files keep loading.
+
+### State and UI
+
+- `state/store.ts`:
+  - holds the `Design` and the current `View`
+  - provides `update*` actions such as `updateGrid`, `updatePaint` and `updateWeave`
+  - autosaves to localStorage under `stripart.design`
+- `ui/App.tsx`: `App` renders either `StripApp` or `GridApp` (`ui/GridApp.tsx`), depending on `design.mode`.
+- `ui/Model3D.tsx` and `ui/RoomPreview.tsx` are generic hosts. They take `bounds`, `plate` and the artwork as `children`.
+- The artwork is either:
+  - `ui/Artwork3D.tsx`: strips, built by `stripGeometry.ts`. It also exports `BackplateMesh`.
+  - `ui/GridArtwork3D.tsx`: grid ribs, as `ExtrudeGeometry`.
+- Panels:
+  - `ParamsPanel.tsx`: strips
+  - `GridPanel.tsx`: grid
+  - `PaintPanel.tsx`, `BackplatePanel.tsx`
+  - `PresetFields.tsx`: shared preset controls, `PRESET_PARAMS` and `PARAM_META`
+  - `fields.tsx`: basic inputs
+- `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) and `ModeSwitch`. `PdfPreview.tsx` is the PDF preview dialog.
+
+## Conventions
+
+- **Units.** Everything is in mm internally. `units: 'mm' | 'in'` only changes how values are displayed and formatted.
+- **Strip coordinates.** Sheet x runs across the strips and y along them. Templates draw with `Y = L − y`.
+- **Grid coordinates.**
+  - Piece: x across, y up, z out from the wall (z = 0 is the back).
+  - Rib-local: `s` along the rib (left to right for rows, bottom to top for cols) and `z` up from the straight back edge.
+  - Horizontal ribs are "rows" with ids H1.., vertical ribs are "cols" with ids V1...
+  - Ribs are placed in 3D with `Matrix4.makeBasis`. Keep the determinant at +1, or the faces turn inside out.
+- **Grid invariants.** These make gang-cutting possible; don't break them.
+  - Every slot bottom sits at the same `slotHeight` above the back.
+  - Slot width = thickness + clearance.
+  - Every blank in a set has the same height (set max + `BLANK_ALLOWANCE`).
+  - The `frontSet` gets slots from the back. The other set gets slots from the front.
+- **Core stays pure.** Geometry goes in `src/core` with tests. UI files only call it.
+- **Template text** goes through jsPDF Helvetica, which only covers Latin-1. Use ASCII labels (not `⇅`, `→` and so on) in anything that ends up in a PDF.
+- Keep comments short and focused on why. Match the existing code style.
+
+## Recipes
+
+- **New design field**
+  1. Add the field in `core/types.ts` and its default in `core/defaults.ts`.
+  2. Add a deep-merge line in `export/project.ts` `parseDesign` if it's nested, so old saves still load.
+  3. Add a store action if needed, then the UI field in the right panel.
+  4. Add a test.
+- **New pattern preset:** add it to `core/patterns/presets.ts` and the `PresetName` type, then to `PRESET_PARAMS` and `PARAM_META` in `ui/PresetFields.tsx`.
+- **New check:** return an `Issue` from `core/validate.ts` (strips) or `core/gridValidate.ts` (grid). It shows up automatically in the Checks list.
+- **New template element:** push `Prim`s with an existing `PrimClass`. The screen, SVG and PDF renderers need no changes.
+- **New mode:** follow Grid. It needs:
+  - its own design sub-object, default and `parseDesign` merge
+  - a core plan module and a validate module, with tests
+  - a template builder
+  - a 3D artwork component rendered inside `Model3D` and `RoomPreview`
+  - a panel and an `XxxApp`, wired into `App` and `ModeSwitch`
+  - a README section
+
+  Work out the build process first (see the principle above).
+
+## Gotchas
+
+- Don't mutate shared arrays in geometry code. An in-place `reverse()` in `ribOutline` once corrupted slot ordering. Copy first (`[...arr].reverse()`).
+- three.js geometries are float32. Compare bounding boxes in tests with loose precision (`toBeCloseTo(x, 3)`), not exact equality.
+- Dispose three.js geometries, materials and textures in `useEffect` cleanups. The existing components show the pattern.
+- **Rest on back** (strips) is disabled while basketweave is on.
+- `dist/` is build output and git-ignored.
+
+## Testing
+
+- Tests sit next to the code as `*.test.ts`, mostly in `src/core` and `src/export`, plus a few `src/ui` helpers.
+- Typical style: start from `defaultDesign()` or `defaultGrid()`, apply a patch, run the real pipeline, and assert on geometry, issues or template prims.
+- For UI changes, run `npm run dev` and look at the 3D, Template and Room views for the affected mode in a browser, with no console errors. Tests can't show you whether a template is actually buildable.
+
+## Current state and open items
+
+- **Basketweave** is still in Strips mode (`core/weave.ts`, `core/weave.test.ts`, the Basketweave section of `ParamsPanel`), even though the user found it unbuildable. It is a candidate for removal. Ask the user before deleting it.
+- **Grid gaps:**
+  - no closed outer frame (the outer ribs stop half a cell past the last crossing)
+  - no dog-bone corners for CNC
+  - nesting is simple shelf packing
+- When you add a user-facing feature, update `README.md` too.
