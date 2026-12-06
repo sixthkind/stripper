@@ -2,7 +2,9 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { GridPlan, GridRib } from '../core/grid';
-import type { Backplate } from '../core/types';
+import type { Backplate, Paint } from '../core/types';
+import { mixHex, variesAlongStrip } from '../core/paint';
+import { ribPaintAt, ribPaintedSurfaces } from '../core/gridPaint';
 import type { PlateBox } from '../core/backplate';
 import { WOODS, type WoodType } from '../core/wood';
 import { makeGrainTexture, makePlyTexture } from './stripGeometry';
@@ -12,6 +14,7 @@ interface Props {
   plan: GridPlan;
   woodRows: WoodType;
   woodCols: WoodType;
+  paint: Paint;
   backplate: Backplate;
   plate: PlateBox | null;
   hoverRib?: number | null;
@@ -52,25 +55,69 @@ export function placeRib(geo: THREE.BufferGeometry, start: [number, number], dir
   return geo;
 }
 
-/** A grid rib: rows run along x at height pos, columns along y at x = pos. */
+/** A grid rib, placed from its origin along its direction (axis-aligned, or turned 45°). */
 export function buildRibGeometry(rib: GridRib, t: number): THREE.BufferGeometry {
-  const geo = extrudeOutline(rib.outline, t);
-  return rib.set === 'rows' ? placeRib(geo, [0, rib.pos], [1, 0], t) : placeRib(geo, [rib.pos, 0], [0, 1], t);
+  return placeRib(extrudeOutline(rib.outline, t), rib.origin, rib.dir, t);
 }
 
-export function useWoodMaterials(wood: WoodType, plies: number) {
+const ROUGHNESS: Record<Paint['finish'], number> = { matte: 0.92, satin: 0.55, gloss: 0.22 };
+
+/** Opaque paint: colour comes from the vertex colours. */
+function usePaintMaterials(finish: Paint['finish']) {
+  const mats = useMemo(() => {
+    const make = (hover: boolean) =>
+      new THREE.MeshStandardMaterial({ roughness: ROUGHNESS[finish], metalness: 0, vertexColors: true, emissive: hover ? '#7a5200' : '#000000' });
+    return { normal: make(false), hover: make(true) };
+  }, [finish]);
+  useEffect(
+    () => () => {
+      mats.normal.dispose();
+      mats.hover.dispose();
+    },
+    [mats],
+  );
+  return mats;
+}
+
+/** Vertex colours for one rib: the paint colour where it is painted, white elsewhere. */
+export function paintColours(geo: THREE.BufferGeometry, rib: GridRib, counts: { rows: number; cols: number }, H: number, paint: Paint) {
+  const n = geo.attributes.position.count;
+  const col = new Float32Array(n * 3).fill(1);
+  if (paint.mode !== 'natural') {
+    const cache = new Map<string, [number, number, number]>();
+    const rgb = (hex: string) => {
+      let v = cache.get(hex);
+      if (!v) {
+        // A stain tints the wood rather than hiding it; lift it so the grain stays visible.
+        const c = new THREE.Color(paint.stain ? mixHex(hex, '#ffffff', 0.2) : hex);
+        v = [c.r, c.g, c.b];
+        cache.set(hex, v);
+      }
+      return v;
+    };
+    const varies = variesAlongStrip(paint);
+    const flat = ribPaintAt(paint, rib.set, rib.index, counts, 0.5);
+    for (let i = 0; i < n; i++) {
+      const hex = varies ? ribPaintAt(paint, rib.set, rib.index, counts, Math.min(1, Math.max(0, geo.attributes.position.getY(i) / Math.max(1, H)))) : flat;
+      if (hex) col.set(rgb(hex), i * 3);
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+export function useWoodMaterials(wood: WoodType, plies: number, vertexColors = false) {
   const mats = useMemo(() => {
     const grain = makeGrainTexture(wood);
     const ply = makePlyTexture(plies, wood);
     const make = (hover: boolean) => {
       const emissive = hover ? '#7a5200' : '#000000';
       return [
-        new THREE.MeshStandardMaterial({ map: grain, color: WOODS[wood].face[0], roughness: 0.7, emissive }),
-        new THREE.MeshStandardMaterial({ map: ply, roughness: 0.85, emissive }),
+        new THREE.MeshStandardMaterial({ map: grain, color: WOODS[wood].face[0], roughness: 0.7, emissive, vertexColors }),
+        new THREE.MeshStandardMaterial({ map: ply, roughness: 0.85, emissive, vertexColors }),
       ];
     };
     return { normal: make(false), hover: make(true), textures: [grain, ply] };
-  }, [wood, plies]);
+  }, [wood, plies, vertexColors]);
   useEffect(
     () => () => {
       [...mats.normal, ...mats.hover].forEach((m) => m.dispose());
@@ -81,8 +128,28 @@ export function useWoodMaterials(wood: WoodType, plies: number) {
   return mats;
 }
 
-function RibMesh({ rib, t, materials, onHover }: { rib: GridRib; t: number; materials: THREE.Material[]; onHover?: (k: number | null) => void }) {
-  const geo = useMemo(() => buildRibGeometry(rib, t), [rib, t]);
+function RibMesh({
+  rib,
+  t,
+  materials,
+  paint,
+  counts,
+  height,
+  onHover,
+}: {
+  rib: GridRib;
+  t: number;
+  materials: THREE.Material[];
+  paint: Paint;
+  counts: { rows: number; cols: number };
+  height: number;
+  onHover?: (k: number | null) => void;
+}) {
+  const geo = useMemo(() => {
+    const g = buildRibGeometry(rib, t);
+    paintColours(g, rib, counts, height, paint);
+    return g;
+  }, [rib, t, paint, counts, height]);
   useEffect(() => () => geo.dispose(), [geo]);
   const hoverProps = onHover
     ? {
@@ -97,16 +164,25 @@ function RibMesh({ rib, t, materials, onHover }: { rib: GridRib; t: number; mate
 }
 
 /** The egg-crate grid in grid coordinates (z = 0 at the back), plus optional backplate. */
-export function GridArtwork3D({ plan, woodRows, woodCols, backplate, plate, hoverRib, onHover }: Props) {
+export function GridArtwork3D({ plan, woodRows, woodCols, paint, backplate, plate, hoverRib, onHover }: Props) {
   const t = plan.thickness;
   const plies = pliesFor(t);
-  const rowMats = useWoodMaterials(woodRows, plies);
-  const colMats = useWoodMaterials(woodCols, plies);
+  const stain = paint.mode !== 'natural' && paint.stain;
+  const rowMats = useWoodMaterials(woodRows, plies, stain);
+  const colMats = useWoodMaterials(woodCols, plies, stain);
+  const coat = usePaintMaterials(paint.finish);
+  const counts = useMemo(() => ({ rows: plan.rows.length, cols: plan.cols.length }), [plan.rows.length, plan.cols.length]);
+  const { faces, edges } = ribPaintedSurfaces(paint);
   return (
     <group>
       {[...plan.rows, ...plan.cols].map((rib) => {
         const set = rib.set === 'rows' ? rowMats : colMats;
-        return <RibMesh key={rib.key} rib={rib} t={t} materials={hoverRib === rib.key ? set.hover : set.normal} onHover={onHover} />;
+        const h = hoverRib === rib.key;
+        const wood = h ? set.hover : set.normal;
+        const paintMat = h ? coat.hover : coat.normal;
+        // Group 0 is the broad faces, group 1 the cut edges.
+        const materials = [faces && !stain ? paintMat : wood[0], edges && !stain ? paintMat : wood[1]];
+        return <RibMesh key={rib.key} rib={rib} t={t} materials={materials} paint={paint} counts={counts} height={plan.height} onHover={onHover} />;
       })}
       {plate && <BackplateMesh bp={backplate} box={plate} plyThickness={t / plies} />}
     </group>

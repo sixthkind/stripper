@@ -40,9 +40,14 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
     return issues;
   }
 
+  if (plan.rows.length === 0 || plan.cols.length === 0) {
+    push({ severity: 'error', message: 'No ribs are left: use more ribs per set, or a bigger piece.' });
+    return issues;
+  }
+
   // Cell openings between neighbouring ribs.
-  const sx = plan.width / plan.xs.length;
-  const sy = plan.height / plan.ys.length;
+  const sx = plan.spacing.x;
+  const sy = plan.spacing.y;
   const gap = Math.min(sx, sy) - t;
   if (gap <= 0) {
     push({ severity: 'error', message: `Ribs overlap: spacing ${fmt(Math.min(sx, sy))} mm is less than the ${t} mm thickness. Use fewer ribs.` });
@@ -54,21 +59,36 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
   }
 
   // End slots too close to the rib ends snap off.
-  const endRows = sx / 2 - plan.slotWidth / 2;
-  const endCols = sy / 2 - plan.slotWidth / 2;
-  const end = Math.min(endRows, endCols);
-  if (end < MIN_END_MATERIAL) {
+  let end: { left: number; rib: GridRib } | null = null;
+  for (const rib of [...plan.rows, ...plan.cols]) {
+    for (const sl of rib.slots) {
+      const left = Math.min(sl.a, rib.length - sl.b);
+      if (!end || left < end.left) end = { left, rib };
+    }
+  }
+  if (end && end.left < MIN_END_MATERIAL) {
     push({
       severity: 'warning',
-      message: `End slots leave only ${end.toFixed(1)} mm to the end of the rib, which can snap off. Use fewer ribs or a thinner sheet.`,
+      strip: end.rib.key,
+      message: `${end.rib.id}: an end slot leaves only ${end.left.toFixed(1)} mm to the end of the rib, which can snap off. Use fewer ribs or a thinner sheet.`,
     });
+  }
+  if (plan.diagonal) {
+    const dropped = g.rows - plan.rows.length + (g.cols - plan.cols.length);
+    if (dropped > 0) {
+      push({
+        severity: 'info',
+        message: `Turned 45°: ${dropped} corner rib${dropped === 1 ? '' : 's'} left out, because each would be held by fewer than two joints. Ribs per set: ${plan.rows.length} rising, ${plan.cols.length} falling.`,
+      });
+    }
   }
 
   // Half-lap material: the front-slotted set keeps 0..slotHeight under each slot; the
   // back-slotted set keeps slotHeight..depth over each slot.
   const zs = plan.slotHeight;
-  const backSet = g.frontSet === 'rows' ? 'horizontal' : 'vertical';
-  const frontSet = g.frontSet === 'rows' ? 'vertical' : 'horizontal';
+  const names = plan.diagonal ? { rows: 'rising', cols: 'falling' } : { rows: 'horizontal', cols: 'vertical' };
+  const backSet = names[g.frontSet];
+  const frontSet = names[g.frontSet === 'rows' ? 'cols' : 'rows'];
   if (zs <= 0) {
     push({ severity: 'error', message: 'Slot height must be above 0: the front slots would cut the ribs in two.' });
   } else if (zs < MIN_SLOT_MATERIAL) {

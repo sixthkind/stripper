@@ -44,9 +44,14 @@ export interface GridRib {
   key: number;
   /** "H1", "V3", … */
   id: string;
-  /** Centre position across the set: y for rows, x for cols. */
+  /** Centre position across the set: y for rows, x for cols (turned 45°: offset from the piece centre). */
   pos: number;
   length: number;
+  /** Where the rib starts (centre of its back edge) and its unit direction, in piece coordinates. */
+  origin: [number, number];
+  dir: [number, number];
+  /** Rib-local s of the piece's centre line (turned 45° only: slot offsets are measured from here). */
+  centre: number;
   slotsFrom: 'back' | 'front';
   slots: GridSlot[];
   /** Front-edge samples (s, z), s ascending over the full length. */
@@ -66,6 +71,10 @@ export interface GridPlan {
   /** Column (vertical rib) centres along x and row (horizontal rib) centres along y. */
   xs: number[];
   ys: number[];
+  /** Distance between neighbouring ribs: across the piece (between cols) and up it (between rows). */
+  spacing: { x: number; y: number };
+  /** True when the ribs run at ±45° (rows rise "/", cols fall "\\") inside the same rectangle. */
+  diagonal: boolean;
   rows: GridRib[];
   cols: GridRib[];
   /** Relief depth h(x, y), mm. */
@@ -105,28 +114,138 @@ export function ribPositions(span: number, n: number): number[] {
   return Array.from({ length: k }, (_, i) => ((i + 0.5) * span) / k);
 }
 
+/** One rib before its profile and outline are built. */
+interface RibSpec {
+  set: RibSet;
+  id: string;
+  pos: number;
+  origin: [number, number];
+  dir: [number, number];
+  length: number;
+  centre: number;
+  crossings: { at: number; id: string }[];
+}
+
+const C45 = Math.SQRT1_2;
+
+/** Ribs running along x (rows) and y (cols), evenly spaced. */
+function straightSpecs(g: GridDesign, W: number, H: number): { rows: RibSpec[]; cols: RibSpec[]; xs: number[]; ys: number[] } {
+  const xs = ribPositions(W, g.cols);
+  const ys = ribPositions(H, g.rows);
+  const rows = ys.map((y, i): RibSpec => ({
+    set: 'rows',
+    id: `H${i + 1}`,
+    pos: y,
+    origin: [0, y],
+    dir: [1, 0],
+    length: W,
+    centre: W / 2,
+    crossings: xs.map((at, j) => ({ at, id: `V${j + 1}` })),
+  }));
+  const cols = xs.map((x, j): RibSpec => ({
+    set: 'cols',
+    id: `V${j + 1}`,
+    pos: x,
+    origin: [x, 0],
+    dir: [0, 1],
+    length: H,
+    centre: H / 2,
+    crossings: ys.map((at, i) => ({ at, id: `H${i + 1}` })),
+  }));
+  return { rows, cols, xs, ys };
+}
+
+/**
+ * The same two sets turned 45° inside the same W × H rectangle. Piece-centred axes: a runs
+ * up-right, b up-left. Rows ("A", rising) are lines of constant b running along a; cols ("B",
+ * falling) are lines of constant a running along b. Each rib is clipped to the rectangle (inset
+ * so its square end corner just touches the edge), so lengths vary: longest through the centre,
+ * shorter toward the corners. Every slot sits at the same offset along its set (measured from
+ * the piece's centre line), so a set can still be gang-cut with its blanks aligned on a centre mark.
+ */
+function diagonalSpecs(g: GridDesign, W: number, H: number, t: number): { rows: RibSpec[]; cols: RibSpec[]; xs: number[]; ys: number[] } {
+  const D = (W + H) * C45; // extent of the rectangle along either diagonal axis
+  const e = t * C45 * 0.5; // a square-cut end's corner sticks out this far past its centre
+  const hx = W / 2 - e;
+  const hy = H / 2 - e;
+  /** Range of the along-rib coordinate inside the inset rectangle, for a rib at cross coordinate q. */
+  const span = (q: number): [number, number] => [Math.max(q - hx / C45, -q - hy / C45), Math.min(q + hx / C45, -q + hy / C45)];
+  const centred = (n: number) => ribPositions(D, n).map((v) => v - D / 2);
+  const bs = centred(g.rows); // cross positions of the rows set
+  const as = centred(g.cols);
+
+  interface Cand {
+    q: number;
+    lo: number;
+    hi: number;
+    cross: number[];
+    alive: boolean;
+  }
+  const cand = (qs: number[]): Cand[] =>
+    qs.map((q) => {
+      const [lo, hi] = span(q);
+      return { q, lo, hi, cross: [], alive: hi - lo > 1e-6 };
+    });
+  const rowsC = cand(bs);
+  const colsC = cand(as);
+  // Joints: a row (b) and a col (a) cross where each lies inside the other's span.
+  const joint = (r: Cand, c: Cand) => c.q >= r.lo - 1e-9 && c.q <= r.hi + 1e-9 && r.q >= c.lo - 1e-9 && r.q <= c.hi + 1e-9;
+  // A rib held by fewer than two joints would swing loose: drop it, then recheck the others.
+  const held = (r: Cand, others: Cand[], rowSide: boolean) =>
+    others.filter((o) => o.alive && (rowSide ? joint(r, o) : joint(o, r))).length;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const r of rowsC) if (r.alive && held(r, colsC, true) < 2) (r.alive = false), (changed = true);
+    for (const c of colsC) if (c.alive && held(c, rowsC, false) < 2) (c.alive = false), (changed = true);
+  }
+  const liveRows = rowsC.filter((r) => r.alive);
+  const liveCols = colsC.filter((c) => c.alive);
+  const cx = W / 2;
+  const cy = H / 2;
+  // Position of (a, b) in the piece.
+  const at = (a: number, b: number): [number, number] => [cx + C45 * (a - b), cy + C45 * (a + b)];
+  const rows = liveRows.map((r, i): RibSpec => ({
+    set: 'rows',
+    id: `A${i + 1}`,
+    pos: r.q,
+    origin: at(r.lo, r.q),
+    dir: [C45, C45],
+    length: r.hi - r.lo,
+    centre: -r.lo,
+    crossings: liveCols.flatMap((c, j) => (joint(r, c) ? [{ at: c.q - r.lo, id: `B${j + 1}` }] : [])),
+  }));
+  const cols = liveCols.map((c, j): RibSpec => ({
+    set: 'cols',
+    id: `B${j + 1}`,
+    pos: c.q,
+    origin: at(c.q, c.lo),
+    dir: [-C45, C45],
+    length: c.hi - c.lo,
+    centre: -c.lo,
+    crossings: liveRows.flatMap((r, i) => (joint(r, c) ? [{ at: r.q - c.lo, id: `A${i + 1}` }] : [])),
+  }));
+  return { rows, cols, xs: liveCols.map((c) => c.q), ys: liveRows.map((r) => r.q) };
+}
+
 export function buildGridPlan(g: GridDesign): GridPlan {
   const W = Math.max(1, g.width);
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
   const f = gridField(g);
   const depthAt = (x: number, y: number) => g.baseDepth + g.relief * f(x, y);
-  const xs = ribPositions(W, g.cols);
-  const ys = ribPositions(H, g.rows);
+  const diagonal = !!g.diagonal;
+  const specs = diagonal ? diagonalSpecs(g, W, H, t) : straightSpecs(g, W, H);
   const slotWidth = t + Math.max(0, g.clearance);
   const zs = g.slotHeight;
   const N = Math.max(16, Math.round(g.samples));
   const rowsFrom = g.frontSet === 'rows' ? 'back' : 'front';
   const colsFrom = g.frontSet === 'rows' ? 'front' : 'back';
 
-  const make = (set: RibSet, index: number, key: number): GridRib => {
-    const isRow = set === 'rows';
-    const pos = isRow ? ys[index] : xs[index];
-    const length = isRow ? W : H;
-    const top = (s: number) => (isRow ? depthAt(s, pos) : depthAt(pos, s));
-    const crossings = isRow ? xs : ys;
-    const slotsFrom = isRow ? rowsFrom : colsFrom;
-    const slots: GridSlot[] = crossings.map((at, j) => {
+  const make = (spec: RibSpec, index: number, key: number): GridRib => {
+    const { origin, dir, length } = spec;
+    const top = (s: number) => depthAt(origin[0] + dir[0] * s, origin[1] + dir[1] * s);
+    const slotsFrom = spec.set === 'rows' ? rowsFrom : colsFrom;
+    const slots: GridSlot[] = spec.crossings.map(({ at, id }) => {
       const depth = top(at);
       return {
         at,
@@ -135,7 +254,7 @@ export function buildGridPlan(g: GridDesign): GridPlan {
         z0: slotsFrom === 'back' ? 0 : zs,
         z1: slotsFrom === 'back' ? zs : depth,
         depth,
-        crossing: `${isRow ? 'V' : 'H'}${j + 1}`,
+        crossing: id,
       };
     });
     const profile: [number, number][] = [];
@@ -150,12 +269,15 @@ export function buildGridPlan(g: GridDesign): GridPlan {
       maxDepth = Math.max(maxDepth, z);
     }
     return {
-      set,
+      set: spec.set,
       index,
       key,
-      id: `${isRow ? 'H' : 'V'}${index + 1}`,
-      pos,
+      id: spec.id,
+      pos: spec.pos,
       length,
+      origin,
+      dir,
+      centre: spec.centre,
       slotsFrom,
       slots,
       profile,
@@ -165,18 +287,21 @@ export function buildGridPlan(g: GridDesign): GridPlan {
     };
   };
 
-  const rows = ys.map((_, i) => make('rows', i, i));
-  const cols = xs.map((_, j) => make('cols', j, ys.length + j));
+  const rows = specs.rows.map((r, i) => make(r, i, i));
+  const cols = specs.cols.map((c, j) => make(c, j, rows.length + j));
   let zMax = 0;
   for (const r of [...rows, ...cols]) zMax = Math.max(zMax, r.maxDepth);
+  const D = (W + H) * C45;
   return {
     width: W,
     height: H,
     thickness: t,
     slotWidth,
     slotHeight: zs,
-    xs,
-    ys,
+    xs: specs.xs,
+    ys: specs.ys,
+    spacing: diagonal ? { x: D / Math.max(1, Math.round(g.cols)), y: D / Math.max(1, Math.round(g.rows)) } : { x: W / specs.xs.length, y: H / specs.ys.length },
+    diagonal,
     rows,
     cols,
     depthAt,

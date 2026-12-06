@@ -17,7 +17,8 @@ export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'n
 
 import type { WoodType } from './wood';
 
-export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random';
+/** `bySet` (grid only): one colour per rib set, [0] for the first set and [1] for the second. */
+export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random' | 'bySet';
 /** Which surfaces get painted: the visible front edge, the glue faces (seen through gaps), or everything. */
 export type PaintTarget = 'front' | 'sides' | 'all';
 export type GradientDirection = 'across' | 'along' | 'diagonal';
@@ -157,6 +158,16 @@ export interface GridDesign {
   slotHeight: number;
   /** Added to the thickness for the slot width, so ribs slide together. */
   clearance: number;
+  /**
+   * Turn both sets 45° inside the same width × height rectangle. Rib lengths then vary
+   * (longest through the centre) and the "rows" and "cols" sets become the rising and falling ribs.
+   */
+  diagonal: boolean;
+  /**
+   * Paint for the ribs. `target`: front = the cut edges (relief and rib edges), sides = the
+   * broad faces, all = both. Unpainted surfaces show `woodRows` / `woodCols`.
+   */
+  paint: Paint;
   /** The set that runs unbroken across the front. It gets the back slots; the other set front slots. */
   frontSet: 'rows' | 'cols';
   /** Plywood sheet the rib blanks are ripped from. Ribs run along its width. */

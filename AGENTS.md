@@ -158,6 +158,12 @@ So the three outputs always match. Drawing builders:
   - Slot width = thickness + clearance.
   - Every blank in a set has the same height (set max + `BLANK_ALLOWANCE`).
   - The `frontSet` gets slots from the back. The other set gets slots from the front.
+- **Grid paint (`GridDesign.paint`).** A separate `Paint` from the strips' (`design.paint`), edited with the shared `PaintPanel` (its `grid` prop swaps in the grid's paint and labels). `core/gridPaint.ts` picks a rib's colour (`ribPaintAt`) and builds the colour schedule; `GridArtwork3D` writes it into vertex colours (extrude group 0 = broad faces, group 1 = cut edges). The extra `bySet` paint mode is grid-only. Unpainted surfaces use `woodRows` / `woodCols`.
+- **Rotated grid (`GridDesign.diagonal`).** Same ribs turned ±45° in the same rectangle; handled in `diagonalSpecs` (`core/grid.ts`).
+  - Every `GridRib` carries `origin`, `dir` and `centre`; the 3D view places ribs from those, so any rib direction works.
+  - Rib lengths vary. Slots are at the same offsets from the piece's centre line (`slot.at - rib.centre`) on every rib of a set, so a set is gang-cut with its blanks stacked on the centre ticks.
+  - Ribs are clipped to the rectangle inset by 0.35 × thickness (square ends). Ribs held by fewer than two joints are dropped, so fewer ribs than requested may remain (an info issue says so).
+  - Rows are the rising ribs (ids `A1..`) and cols the falling ribs (`B1..`); axis-aligned grids keep `H`/`V`.
 - **Tri-grid and Hex invariants.** These make one jig cut every rib; don't break them.
   - Every rib's slots sit at `overhang + k·pitch` from its start, and its length is `2·overhang + (n−1)·pitch`.
   - Slot width = √3 × thickness + clearance, because a straight slot has to let a 60° rib through.
@@ -212,7 +218,7 @@ So the three outputs always match. Drawing builders:
   - Slots are straight cuts, so each joint has visible triangular gaps. Bevelled slot walls would be tighter but much harder to cut.
   - Rib ends are square, not mitred to the piece edge.
 - **Grid gaps:**
-  - no closed outer frame (the outer ribs stop half a cell past the last crossing)
+  - no closed outer frame (the outer ribs stop half a cell past the last crossing; turned grids end in square-cut ribs, so the edge is stepped, not a straight frame)
   - no dog-bone corners for CNC
   - nesting is simple shelf packing
 - When you add a user-facing feature, update `README.md` too.
