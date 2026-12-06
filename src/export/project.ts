@@ -13,14 +13,15 @@ export function parseDesign(text: string): Design {
   const src = raw && typeof raw === 'object' && 'design' in raw ? raw.design : raw;
   if (!src || typeof src !== 'object') throw new Error('Not a strip art project file');
   const base = defaultDesign();
+  // `weave` (basketweave) was removed; drop it from older files.
+  const { weave: _weave, ...rest } = src;
   return {
     ...base,
-    ...src,
+    ...rest,
     sheet: { ...base.sheet, ...(src.sheet ?? {}) },
     finished: { ...base.finished, ...(src.finished ?? {}) },
     paint: { ...base.paint, ...(src.paint ?? {}) },
     backplate: { ...base.backplate, ...(src.backplate ?? {}) },
-    weave: { ...base.weave, ...(src.weave ?? {}) },
     grid: {
       ...base.grid,
       ...(src.grid ?? {}),

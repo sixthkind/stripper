@@ -29,7 +29,7 @@ The output is a real piece of plywood art built from the templates. **Every mode
 
 - Before writing geometry, work out the workshop process: cut order, what can be gang-cut, jigs, tolerances, joint strength, how the pieces go together.
 - Then make the template, the checks and the build notes support that process, and explain it in plain numbered steps.
-- History: a "basketweave" mode (crosscut the strips into blocks and flip alternate blocks) looked fine in 3D, but the user rejected it as unbuildable. Grid mode replaced it as the second technique. Don't repeat that mistake.
+- History: a "basketweave" option (crosscut the strips into blocks and flip alternate blocks) looked fine in 3D, but the user rejected it as unbuildable. Grid mode replaced it as the second technique, and the option has been removed. Don't repeat that mistake.
 
 ## Commands
 
@@ -66,7 +66,6 @@ Design
   → resolveLayout        dimensions.ts   sheet vs finished size, strip count
   → buildCutPlan         cuts.ts         cut curves and strips on the sheet
   → assemble             assembly.ts     rotate and place strips in 3D (alignment, rest on back)
-  → applyWeave           weave.ts        basketweave (no-op when disabled)
   → validate / validateAssembly  validate.ts   Issue[] (error | warning | info)
 ```
 
@@ -125,7 +124,7 @@ So the three outputs always match. Drawing builders:
 
 - `state/store.ts`:
   - holds the `Design` and the current `View`
-  - provides `update*` actions such as `updateGrid`, `updatePaint` and `updateWeave`
+  - provides `update*` actions such as `updateGrid`, `updatePaint` and `updateGridPaint`
   - autosaves to localStorage under `stripart.design`
 - `ui/App.tsx`: `App` renders `StripApp` or `GridApp`, or an experiment's app from the `EXPERIMENTS` registry (`src/experiments/index.tsx`, loaded with `React.lazy`), depending on `design.mode`.
 - `ui/RibAppShell.tsx`: header, views (3D, template, room) and PDF/SVG export shared by `GridApp` and the experiments (it takes `experimental` to show an "Experiment" badge). Each mode app only computes its plan, nest, issues and template, then passes them in.
@@ -201,7 +200,6 @@ So the three outputs always match. Drawing builders:
 - Don't mutate shared arrays in geometry code. An in-place `reverse()` in `ribOutline` once corrupted slot ordering. Copy first (`[...arr].reverse()`).
 - three.js geometries are float32. Compare bounding boxes in tests with loose precision (`toBeCloseTo(x, 3)`), not exact equality.
 - Dispose three.js geometries, materials and textures in `useEffect` cleanups. The existing components show the pattern.
-- **Rest on back** (strips) is disabled while basketweave is on.
 - `dist/` is build output and git-ignored.
 
 ## Testing
@@ -212,7 +210,6 @@ So the three outputs always match. Drawing builders:
 
 ## Current state and open items
 
-- **Basketweave** is still in Strips mode (`core/weave.ts`, `core/weave.test.ts`, the Basketweave section of `ParamsPanel`), even though the user found it unbuildable. It is a candidate for removal. Ask the user before deleting it.
 - **Experiments** (Tri-grid, Hex) stay separate on purpose while new patterns are tried. Pattern ideas and notes are in `src/experiments/IDEAS.md`.
 - **Tri-grid and Hex gaps:**
   - Slots are straight cuts, so each joint has visible triangular gaps. Bevelled slot walls would be tighter but much harder to cut.

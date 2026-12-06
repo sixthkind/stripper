@@ -109,23 +109,6 @@ export interface PatternConfig {
   heightInvert: boolean;
 }
 
-export type WeaveFlip = 'end' | 'face' | 'both';
-export type WeavePattern = 'checker' | 'rows' | 'columns';
-
-/**
- * Basketweave: after cutting the strips, crosscut every strip straight across into blocks
- * and flip alternate blocks.
- */
-export interface Weave {
-  enabled: boolean;
-  /** Blocks per strip (number of crosscuts + 1). */
-  blocks: number;
-  /** 'end' = turned end for end (profile mirrored along the strip); 'face' = turned over front to back. */
-  flip: WeaveFlip;
-  /** Which blocks flip: checkerboard, alternate rows of blocks, or alternate strips. */
-  pattern: WeavePattern;
-}
-
 /** Which kind of piece is being designed. */
 export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex';
 
@@ -291,7 +274,6 @@ export interface Design {
    */
   restOnBack: boolean;
   backplate: Backplate;
-  weave: Weave;
   pattern: PatternConfig;
   paint: Paint;
 }

@@ -18,20 +18,6 @@ export interface AssembledStrip {
   contactsAlong?: [number, number];
   /** Tilt applied to rest the strip on its back, radians (in the y–z plane). */
   tilt?: number;
-  /** Basketweave: the strip's crosscut blocks, each with its own (possibly flipped) faces. */
-  blocks?: WeaveBlock[];
-}
-
-/** One crosscut block of a strip. Arrays cover samples j0..j1 inclusive of the shared `ys`. */
-export interface WeaveBlock {
-  index: number;
-  j0: number;
-  j1: number;
-  flipped: boolean;
-  yFront: number[];
-  zFront: number[];
-  yBack: number[];
-  zBack: number[];
 }
 
 export interface Assembly {

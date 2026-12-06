@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { defaultDesign } from '../core/defaults';
 import { parseDesign, serializeDesign } from '../export/project';
-import type { Design, GridDesign, Paint, HexDesign, PatternConfig, PresetParams, TriDesign, Weave } from '../core/types';
+import type { Design, GridDesign, Paint, HexDesign, PatternConfig, PresetParams, TriDesign } from '../core/types';
 
 export type View = '3d' | 'room' | 'template' | 'split' | 'guide' | 'mounting';
 
@@ -18,7 +18,6 @@ interface State {
   updateParams: (patch: Partial<PresetParams>) => void;
   updatePaint: (patch: Partial<Paint>) => void;
   updateGridPaint: (patch: Partial<Paint>) => void;
-  updateWeave: (patch: Partial<Weave>) => void;
   updateGrid: (patch: Partial<GridDesign>) => void;
   updateGridPattern: (patch: Partial<PatternConfig>) => void;
   updateGridParams: (patch: Partial<PresetParams>) => void;
@@ -67,7 +66,6 @@ export const useStore = create<State>((set) => ({
     })),
   updatePaint: (patch) => set((s) => ({ design: { ...s.design, paint: { ...s.design.paint, ...patch } } })),
   updateGridPaint: (patch) => set((s) => ({ design: { ...s.design, grid: { ...s.design.grid, paint: { ...s.design.grid.paint, ...patch } } } })),
-  updateWeave: (patch) => set((s) => ({ design: { ...s.design, weave: { ...s.design.weave, ...patch } } })),
   updateGrid: (patch) => set((s) => ({ design: { ...s.design, grid: { ...s.design.grid, ...patch } } })),
   updateGridPattern: (patch) =>
     set((s) => ({ design: { ...s.design, grid: { ...s.design.grid, pattern: { ...s.design.grid.pattern, ...patch } } } })),

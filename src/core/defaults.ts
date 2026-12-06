@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Backplate, Design, GridDesign, HexDesign, Paint, TriDesign, Weave } from './types';
+import type { Backplate, Design, GridDesign, HexDesign, Paint, TriDesign } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -27,10 +27,6 @@ export function defaultPaint(): Paint {
     finish: 'satin',
     wood: 'birch',
   };
-}
-
-export function defaultWeave(): Weave {
-  return { enabled: false, blocks: 4, flip: 'end', pattern: 'checker' };
 }
 
 export function defaultGrid(): GridDesign {
@@ -152,7 +148,6 @@ export function defaultDesign(): Design {
     alignment: 'sheet',
     restOnBack: true,
     backplate: defaultBackplate(),
-    weave: defaultWeave(),
     paint: defaultPaint(),
     pattern: {
       kind: 'preset',

@@ -110,9 +110,9 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
           ]}
         />
         {d.alignment === 'sheet' && (
-          <label className="check" title={d.weave.enabled ? 'Not available while basketweave is on: flipped blocks change how a strip rests.' : 'Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.'}>
-            <input type="checkbox" checked={d.restOnBack && !d.weave.enabled} disabled={d.weave.enabled} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
-            Rest on back (flat for board mounting){d.weave.enabled ? ' (off with basketweave)' : ''}
+          <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
+            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
+            Rest on back (flat for board mounting)
           </label>
         )}
         <label className="check">
@@ -126,40 +126,6 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
           <NumberField label="Plies (render)" value={d.plies} min={1} max={25} step={1} onChange={(plies) => s.update({ plies: Math.round(plies) })} />
           <NumberField label="Curve samples" value={d.samples} min={16} max={600} step={1} onChange={(samples) => s.update({ samples: Math.round(samples) })} />
         </details>
-      </Section>
-
-      <Section title="Basketweave">
-        <label className="check" title="Crosscut every strip straight across into blocks and flip alternate blocks for a woven, checkerboard relief.">
-          <input type="checkbox" checked={d.weave.enabled} onChange={(e) => s.updateWeave({ enabled: e.target.checked })} />
-          Crosscut strips into blocks and flip alternate ones
-        </label>
-        {d.weave.enabled && (
-          <>
-            <NumberField label="Blocks per strip" value={d.weave.blocks} min={2} max={20} step={1} slider onChange={(blocks) => s.updateWeave({ blocks: Math.round(blocks) })} hint="Each strip is crosscut into this many equal blocks" />
-            <Segmented
-              value={d.weave.flip}
-              onChange={(flip) => s.updateWeave({ flip })}
-              options={[
-                { value: 'end', label: 'End for end' },
-                { value: 'face', label: 'Turn over' },
-                { value: 'both', label: 'Both' },
-              ]}
-            />
-            {d.weave.flip !== 'end' && d.alignment !== 'sheet' && (
-              <p className="hint">Turning blocks over only changes the relief with "Follow cut pattern" alignment.</p>
-            )}
-            <Select
-              label="Which blocks flip"
-              value={d.weave.pattern}
-              onChange={(pattern) => s.updateWeave({ pattern })}
-              options={[
-                { value: 'checker', label: 'Checkerboard' },
-                { value: 'rows', label: 'Alternate rows' },
-                { value: 'columns', label: 'Alternate strips' },
-              ]}
-            />
-          </>
-        )}
       </Section>
 
       <Section title="Pattern">

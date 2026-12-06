@@ -326,6 +326,13 @@ describe('egg-crate grid', () => {
     });
   });
 
+  it('drops the removed basketweave setting from older project files', () => {
+    const old = { ...defaultDesign(), weave: { enabled: true, blocks: 4, flip: 'end', pattern: 'checker' } };
+    const d = parseDesign(JSON.stringify({ app: 'stripart', version: 1, design: old }));
+    expect('weave' in d).toBe(false);
+    expect(d.pitch).toBe(defaultDesign().pitch);
+  });
+
   it('older projects load with the default grid and strip mode', () => {
     const old = { ...defaultDesign() } as Partial<ReturnType<typeof defaultDesign>>;
     delete old.grid;

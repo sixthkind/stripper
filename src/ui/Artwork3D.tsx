@@ -184,32 +184,17 @@ export function Artwork3D({ assembly, plies, paint, backplate, plate, hoverStrip
 
   return (
     <group>
-      {assembly.strips.map((s) =>
-        s.blocks ? (
-          s.blocks.map((b) => (
-            <StripMesh
-              key={`${s.index}-${b.index}`}
-              strip={{ ...s, yFront: b.yFront, zFront: b.zFront, yBack: b.yBack, zBack: b.zBack }}
-              ys={assembly.ys.slice(b.j0, b.j1 + 1)}
-              length={assembly.ys[assembly.ys.length - 1]}
-              count={assembly.strips.length}
-              paint={paint}
-              mats={hoverStrip === s.index ? hoverMats : mats}
-              onHover={onHover}
-            />
-          ))
-        ) : (
-          <StripMesh
-            key={s.index}
-            strip={s}
-            ys={assembly.ys}
-            count={assembly.strips.length}
-            paint={paint}
-            mats={hoverStrip === s.index ? hoverMats : mats}
-            onHover={onHover}
-          />
-        ),
-      )}
+      {assembly.strips.map((s) => (
+        <StripMesh
+          key={s.index}
+          strip={s}
+          ys={assembly.ys}
+          count={assembly.strips.length}
+          paint={paint}
+          mats={hoverStrip === s.index ? hoverMats : mats}
+          onHover={onHover}
+        />
+      ))}
       {plate && <BackplateMesh bp={backplate} box={plate} plyThickness={plyThickness} />}
     </group>
   );

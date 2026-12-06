@@ -2,7 +2,6 @@ import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent as 
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
-import { applyWeave } from '../core/weave';
 import { validate, validateAssembly } from '../core/validate';
 import { plateBox } from '../core/backplate';
 import { WOODS } from '../core/wood';
@@ -75,13 +74,8 @@ function StripApp() {
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
   const assembly = useMemo(
-    () =>
-      applyWeave(
-        assemble(plan, design.alignment, { restOnBack: design.restOnBack && !design.weave.enabled }),
-        design.weave,
-        design.alignment,
-      ),
-    [plan, design.alignment, design.restOnBack, design.weave],
+    () => assemble(plan, design.alignment, { restOnBack: design.restOnBack }),
+    [plan, design.alignment, design.restOnBack],
   );
   const plate = useMemo(
     () => (design.backplate.enabled ? plateBox(design.backplate, assembly) : null),
