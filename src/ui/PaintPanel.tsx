@@ -12,6 +12,7 @@ const MODES: { value: PaintMode; label: string; hint: string }[] = [
   { value: 'gradient', label: 'Gradient', hint: 'Blend smoothly or in steps between colour stops' },
   { value: 'palette', label: 'Palette repeat', hint: 'Cycle through a list of colours in order' },
   { value: 'random', label: 'Random from palette', hint: 'Each strip picks a colour from the palette (no two neighbours alike)' },
+  { value: 'bySet', label: 'One colour per rib set', hint: 'The first set of ribs gets the first colour, the second set the second' },
 ];
 
 /** How many colour slots each mode uses: [min, max]. */
@@ -22,6 +23,7 @@ const SLOTS: Record<PaintMode, [number, number]> = {
   gradient: [2, 8],
   palette: [2, 12],
   random: [2, 12],
+  bySet: [2, 2],
 };
 
 const FILL = ['#1f3b57', '#e8b04a', '#c8553d', '#f2ece0'];
@@ -41,10 +43,20 @@ function Preview({ paint }: { paint: Paint }) {
   return null;
 }
 
-export function PaintPanel({ stripCount }: { stripCount: number }) {
-  const paint = useStore((s) => s.design.paint);
+interface PaintPanelProps {
+  /** Strips (or ribs) in the piece: caps the band and step sliders. */
+  stripCount: number;
+  /** Paint another part of the design (the grid's ribs) instead of the strips. */
+  grid?: { paint: Paint; update: (patch: Partial<Paint>) => void; setNames: [string, string] };
+}
+
+export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
+  const stripPaint = useStore((s) => s.design.paint);
   const gap = useStore((s) => s.design.gap);
-  const update = useStore((s) => s.updatePaint);
+  const stripUpdate = useStore((s) => s.updatePaint);
+  const paint = grid ? grid.paint : stripPaint;
+  const update = grid ? grid.update : stripUpdate;
+  const noun = grid ? 'rib' : 'strip';
   const mode = paint.mode;
   const [minSlots, maxSlots] = SLOTS[mode];
 
@@ -63,10 +75,10 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
         label="Paint scheme"
         value={mode}
         onChange={(m) => update({ mode: m, colors: pad(paint.colors, SLOTS[m][0]) })}
-        options={MODES.map((m) => ({ value: m.value, label: m.label }))}
+        options={MODES.filter((m) => grid || m.value !== 'bySet').map((m) => ({ value: m.value, label: m.label }))}
       />
-      <p className="hint">{MODES.find((m) => m.value === mode)?.hint}</p>
-      {(mode === 'natural' || paint.stain) && (
+      <p className="hint">{(MODES.find((m) => m.value === mode)?.hint ?? '').replace(/strip/g, noun)}</p>
+      {!grid && (mode === 'natural' || paint.stain) && (
         <div className="row">
           <Select<WoodType>
             label={mode === 'natural' ? 'Wood' : 'Wood under the stain'}
@@ -83,7 +95,7 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
           <div className="swatches">
             {shown.map((c, i) => (
               <span key={i} className="swatch-edit">
-                <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} title={c} />
+                <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} title={mode === 'bySet' && grid ? `${grid.setNames[i]}: ${c}` : c} />
                 {shown.length > minSlots && (
                   <button className="x" title="Remove colour" onClick={() => update({ colors: colors.filter((_, j) => j !== i) })}>
                     ×
@@ -102,6 +114,11 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
               </button>
             )}
           </div>
+          {mode === 'bySet' && grid && (
+            <p className="hint">
+              {grid.setNames[0]}: first colour. {grid.setNames[1]}: second.
+            </p>
+          )}
           <Preview paint={{ ...paint, colors: shown }} />
 
           {maxSlots > 2 && (
@@ -120,8 +137,8 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
                 value={paint.direction}
                 onChange={(direction) => update({ direction })}
                 options={[
-                  { value: 'across', label: 'Across strips (one shade per strip)' },
-                  { value: 'along', label: 'Along strips (bottom → top)' },
+                  { value: 'across', label: `Across ${noun}s (one shade per ${noun})` },
+                  { value: 'along', label: grid ? 'Up the piece (bottom → top)' : 'Along strips (bottom → top)' },
                   { value: 'diagonal', label: 'Diagonal' },
                 ]}
               />
@@ -140,7 +157,7 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
 
           {(mode === 'alternate' || mode === 'palette' || mode === 'random') && (
             <NumberField
-              label="Strips per colour band"
+              label={`${grid ? 'Ribs' : 'Strips'} per colour band`}
               value={paint.band}
               min={1}
               max={Math.max(2, Math.min(12, stripCount))}
@@ -158,13 +175,21 @@ export function PaintPanel({ stripCount }: { stripCount: number }) {
             label="Paint which surfaces"
             value={paint.target}
             onChange={(target) => update({ target })}
-            options={[
-              { value: 'front', label: 'Front edges (the visible relief)' },
-              { value: 'sides', label: 'Side faces (show through gaps / at angles)' },
-              { value: 'all', label: 'Whole strip' },
-            ]}
+            options={
+              grid
+                ? [
+                    { value: 'front', label: 'Cut edges (relief and rib edges)' },
+                    { value: 'sides', label: 'Rib faces (seen through the cells)' },
+                    { value: 'all', label: 'Whole rib' },
+                  ]
+                : [
+                    { value: 'front', label: 'Front edges (the visible relief)' },
+                    { value: 'sides', label: 'Side faces (show through gaps / at angles)' },
+                    { value: 'all', label: 'Whole strip' },
+                  ]
+            }
           />
-          {paint.target === 'sides' && gap === 0 && (
+          {!grid && paint.target === 'sides' && gap === 0 && (
             <p className="hint">Side faces are glued together unless you add a gap between strips. Without one, the colour only shows at the outer edges.</p>
           )}
           <div className="row">

@@ -44,6 +44,8 @@ export function defaultGrid(): GridDesign {
     relief: 80,
     slotHeight: 20,
     clearance: 0.3,
+    diagonal: false,
+    paint: { ...defaultPaint(), target: 'all' },
     frontSet: 'rows',
     sheet: { width: 2440, height: 1220 },
     kerf: 2,

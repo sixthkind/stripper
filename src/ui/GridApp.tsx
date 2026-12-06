@@ -40,6 +40,7 @@ export function GridApp() {
           plan={plan}
           woodRows={g.woodRows}
           woodCols={g.woodCols}
+          paint={g.paint}
           backplate={design.backplate}
           plate={plate}
           hoverRib={interactive ? hover : null}

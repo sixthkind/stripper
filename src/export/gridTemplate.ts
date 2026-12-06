@@ -1,6 +1,9 @@
 import type { GridDesign, Units } from '../core/types';
 import type { BlankPlacement, GridNest, GridPlan, GridRib } from '../core/grid';
 import type { Prim, TemplateDrawing } from './template';
+import { ribPaintAt, ribSchedule } from '../core/gridPaint';
+
+const SURFACES = { front: 'cut edges', sides: 'rib faces', all: 'all surfaces' } as const;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 /** Vertical space between sheets on the drawing (room for the sheet title). */
@@ -129,15 +132,26 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
   const fp = (mm: number) => (mm / unit).toFixed(units === 'in' ? 3 : 1) + ' ' + units;
   const SW = g.sheet.width;
   const SH = g.sheet.height;
-  const sx = plan.width / plan.xs.length;
-  const sy = plan.height / plan.ys.length;
+  const sx = plan.spacing.x;
+  const sy = plan.spacing.y;
+  const diag = plan.diagonal;
+  const counts = { rows: plan.rows.length, cols: plan.cols.length };
 
   const labels = (rib: GridRib, X: (s: number) => number, Y: (z: number) => number): Prim[] => {
     const out: Prim[] = [];
+    // Turned grid: slot offsets are measured from this tick, the piece's centre line.
+    if (diag) out.push({ k: 'poly', cls: 'mark', pts: [[X(rib.centre), Y(0)], [X(rib.centre), Y(Math.min(8, g.baseDepth * 0.4))]] });
     // Rib id in a full-height spot.
     const spacing = rib.set === 'rows' ? sx : sy;
     const size = r2(Math.max(4, Math.min(14, (spacing - plan.slotWidth) * 0.3, g.baseDepth * 0.35)));
     out.push({ k: 'text', cls: 'label', x: X(labelSpot(rib)), y: Y(g.baseDepth * 0.5 - size * 0.35), size, text: rib.id, anchor: 'middle' });
+    // Paint swatch under the id: the colour at the rib's middle.
+    if (g.paint.mode !== 'natural') {
+      const mid = [rib.origin[0] + rib.dir[0] * rib.length * 0.5, rib.origin[1] + rib.dir[1] * rib.length * 0.5];
+      const hex = ribPaintAt(g.paint, rib.set, rib.index, counts, mid[1] / Math.max(1, plan.height));
+      const sw = r2(Math.min(size * 0.8, 7));
+      if (hex) out.push({ k: 'swatch', x: r2(X(labelSpot(rib)) - sw / 2), y: Y(g.baseDepth * 0.5 - size * 0.35) + 1.5, size: sw, fill: hex });
+    }
     // Crossing ids beside each slot, inside the material.
     const small = r2(Math.max(2.5, Math.min(5, (spacing - plan.slotWidth) * 0.12)));
     for (const sl of rib.slots) {
@@ -151,19 +165,53 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
   // Notes below the last sheet.
   const frontRibs = g.frontSet === 'rows' ? plan.rows : plan.cols;
   const otherRibs = g.frontSet === 'rows' ? plan.cols : plan.rows;
-  const name = (ribs: GridRib[]) => (ribs[0]?.set === 'rows' ? 'H (horizontal)' : 'V (vertical)');
+  const setName = (set: 'rows' | 'cols') => (diag ? (set === 'rows' ? 'A (rising)' : 'B (falling)') : set === 'rows' ? 'H (horizontal)' : 'V (vertical)');
+  const name = (ribs: GridRib[]) => setName(ribs[0]?.set ?? 'rows');
   const otherBlank = otherRibs[0] ? nest.blankHeight[otherRibs[0].set] : 0;
   const zs = plan.slotHeight;
+  const letter = (set: 'rows' | 'cols') => (diag ? (set === 'rows' ? 'A' : 'B') : set === 'rows' ? 'H' : 'V');
+  const lengthsOf = (ribs: GridRib[]) => {
+    const by = new Map<number, number>();
+    for (const r of ribs) by.set(Math.round(r.length), (by.get(Math.round(r.length)) ?? 0) + 1);
+    return [...by].sort((p, q) => q[0] - p[0]).map(([len, n]) => `${n} × ${f(len)}`).join(', ');
+  };
+  const slotLine = (set: 'rows' | 'cols', ribs: GridRib[]) => {
+    if (!ribs.length) return `   Slot centres along ${letter(set)} ribs: -`;
+    if (!diag) return `   Slot centres along ${letter(set)} ribs, from the ${set === 'rows' ? 'left' : 'bottom'} end: ${slotCentres(ribs[0])} mm.`;
+    // Offsets from the centre mark, taken from the rib that crosses the most others.
+    const widest = ribs.reduce((a, b) => (b.slots.length > a.slots.length ? b : a));
+    const off = widest.slots.map((sl) => String(Math.round((sl.at - widest.centre) * 2) / 2)).join(', ');
+    return `   Slot centres along ${letter(set)} ribs, from the centre tick (- = toward the start): ${off} mm. Cut only the slots drawn on each blank.`;
+  };
   const lines: string[] = [
-    `Grid ${f(plan.width)} × ${f(plan.height)}, ${f(plan.bounds.max[2])} deep | ${plan.rows.length} H + ${plan.cols.length} V ribs | ${f(plan.thickness)} ply | ${nest.sheets} sheet${nest.sheets === 1 ? '' : 's'} ${f(SW)} × ${f(SH)} | kerf ${f(g.kerf)}`,
-    `1. Rip and crosscut blanks along the blue dashed lines: ${plan.rows.length} × H ${f(plan.width)} × ${f(nest.blankHeight.rows)} and ${plan.cols.length} × V ${f(plan.height)} × ${f(nest.blankHeight.cols)}. Number each blank.`,
-    `2. Slots are ${fp(plan.slotWidth)} wide (check against your ply). Clamp each set into a stack, ends and back edges flush, and gang-cut its slots:`,
+    `Grid${diag ? ' turned 45 deg' : ''} ${f(plan.width)} × ${f(plan.height)}, ${f(plan.bounds.max[2])} deep | ${plan.rows.length} ${letter('rows')} + ${plan.cols.length} ${letter('cols')} ribs | ${f(plan.thickness)} ply | ${nest.sheets} sheet${nest.sheets === 1 ? '' : 's'} ${f(SW)} × ${f(SH)} | kerf ${f(g.kerf)}`,
+    diag
+      ? `1. Rip and crosscut blanks along the blue dashed lines (all square-cut): ${name(plan.rows)} ${lengthsOf(plan.rows)} × ${f(nest.blankHeight.rows)} high; ${name(plan.cols)} ${lengthsOf(plan.cols)} × ${f(nest.blankHeight.cols)} high. Number each blank.`
+      : `1. Rip and crosscut blanks along the blue dashed lines: ${plan.rows.length} × H ${f(plan.width)} × ${f(nest.blankHeight.rows)} and ${plan.cols.length} × V ${f(plan.height)} × ${f(nest.blankHeight.cols)}. Number each blank.`,
+    diag
+      ? `2. Slots are ${fp(plan.slotWidth)} wide (check against your ply). Stack each set with the centre ticks and back edges flush (ends will stagger), and gang-cut its slots:`
+      : `2. Slots are ${fp(plan.slotWidth)} wide (check against your ply). Clamp each set into a stack, ends and back edges flush, and gang-cut its slots:`,
     `   ${name(frontRibs)} ribs: from the straight back edge, ${fp(zs)} deep. ${name(otherRibs)} ribs: from the top edge, ${fp(otherBlank - zs)} deep (bottoms ${fp(zs)} above the back).`,
-    `   Slot centres along H ribs, from the left end: ${plan.rows[0] ? slotCentres(plan.rows[0]) : '-'} mm.`,
-    `   Slot centres along V ribs, from the bottom end: ${plan.cols[0] ? slotCentres(plan.cols[0]) : '-'} mm.`,
+    slotLine('rows', plan.rows),
+    slotLine('cols', plan.cols),
     `3. Cut each front profile (red) with a jigsaw or bandsaw. The straight edge of each blank is the back. Sand and finish before assembly.`,
     `4. Stand the ${name(otherRibs)} ribs on their backs (on the wall board), slots up. Slide the ${name(frontRibs)} ribs in from the front, matching the slot labels.` +
+      (diag ? ' The rib ends make a stepped edge along the piece outline.' : '') +
       (opts.plate ? ` Backplate: ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}).` : ''),
   ];
+  if (g.paint.mode !== 'natural') {
+    const how = `${g.paint.stain ? 'stain' : 'paint'}, ${g.paint.finish}, on ${SURFACES[g.paint.target]}`;
+    const schedule = ribSchedule(g.paint, plan);
+    if (schedule) {
+      lines.push(`5. Paint (${how}) after cutting, before assembly. The swatch on each blank shows its colour:`);
+      const MAX = 14;
+      for (const e of schedule.slice(0, MAX)) lines.push(`   ${e.color.toUpperCase()}: ribs ${e.ribs.join(', ')}`);
+      if (schedule.length > MAX) lines.push(`   ...and ${schedule.length - MAX} more colours (see the swatch on each blank).`);
+    } else {
+      const where = g.paint.direction === 'along' ? 'up the piece, bottom to top' : 'diagonally across the piece';
+      lines.push(`5. Paint (${how}) after cutting, before assembly. Colour changes ${where}; the swatch on each blank is its colour at the middle. Stops: ${g.paint.colors.map((c) => c.toUpperCase()).join(', ')}.`);
+    }
+    lines.push(`   Keep the slot walls thin or masked: each coat adds film to the joint, so raise the slot clearance if the ribs bind.`);
+  }
   return sheetTemplate({ sheet: g.sheet, sheets: nest.sheets, placements: nest.placements, fills: opts.fills, labels, lines });
 }

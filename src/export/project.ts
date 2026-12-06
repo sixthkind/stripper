@@ -25,6 +25,7 @@ export function parseDesign(text: string): Design {
       ...base.grid,
       ...(src.grid ?? {}),
       sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
+      paint: { ...base.grid.paint, ...(src.grid?.paint ?? {}) },
       pattern: {
         ...base.grid.pattern,
         ...(src.grid?.pattern ?? {}),

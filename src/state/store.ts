@@ -17,6 +17,7 @@ interface State {
   updatePattern: (patch: Partial<PatternConfig>) => void;
   updateParams: (patch: Partial<PresetParams>) => void;
   updatePaint: (patch: Partial<Paint>) => void;
+  updateGridPaint: (patch: Partial<Paint>) => void;
   updateWeave: (patch: Partial<Weave>) => void;
   updateGrid: (patch: Partial<GridDesign>) => void;
   updateGridPattern: (patch: Partial<PatternConfig>) => void;
@@ -65,6 +66,7 @@ export const useStore = create<State>((set) => ({
       },
     })),
   updatePaint: (patch) => set((s) => ({ design: { ...s.design, paint: { ...s.design.paint, ...patch } } })),
+  updateGridPaint: (patch) => set((s) => ({ design: { ...s.design, grid: { ...s.design.grid, paint: { ...s.design.grid.paint, ...patch } } } })),
   updateWeave: (patch) => set((s) => ({ design: { ...s.design, weave: { ...s.design.weave, ...patch } } })),
   updateGrid: (patch) => set((s) => ({ design: { ...s.design, grid: { ...s.design.grid, ...patch } } })),
   updateGridPattern: (patch) =>
