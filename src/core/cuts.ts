@@ -1,173 +1,92 @@
-import { resolveLayout } from './dimensions';
-import { presetDisplacement, type PatternPoint } from './patterns/presets';
-import { keyframeDisplacement } from './patterns/keyframes';
-import { demoHeightmap, sampleHeightmap } from './patterns/heightmap';
-import type { Cut, CutPlan, Design, Strip } from './types';
+import type { CurveFn } from './curve';
+import type { SolvedDesign } from './dimensions';
+import { clamp } from './util';
+
+export interface CutLayout {
+  /** sheet size in mm */
+  W: number;
+  H: number;
+  N: number;
+  /** amplitude / step (mm) */
+  A: number;
+  /** wave depth (mm) */
+  w: number;
+  /** total unused sheet height (mm) */
+  waste: number;
+  /** unused band at each of the top and bottom edges (mm) */
+  margin: number;
+  /** y of cut line 0 when the generating curve is zero */
+  y0: number;
+  /** x sample positions (mm) */
+  xs: number[];
+  /** N+1 cut lines, each an array of y values matching xs */
+  lines: number[][];
+  /**
+   * The common height band after assembly. Strip j on the sheet spans
+   * [y0 + j*A + w*g, y0 + (j+1)*A + w*g]; translating it back by
+   * (y0 + j*A) gives [w*g, A + w*g] for EVERY strip. The extra +w keeps
+   * the band in [0, A + 2w] so the whole piece starts at height zero.
+   */
+  alignedBottom: number[];
+  alignedTop: number[];
+  minY: number;
+  maxY: number;
+}
 
 /**
- * Build the full cutting plan: every cut curve on the sheet and the strips between them.
+ * Build the N+1 sequential cut lines for the flat template, plus the shared
+ * assembled height band.
  *
- * Cuts are sequential: cut i is the back edge of strip i-1 and the front edge of strip i,
- * separated by the saw kerf. Displacement patterns move the cut centrelines; heightmaps
- * instead define each strip's width and the cuts are found by accumulating widths.
+ *   C_j(x) = y0 + j*A + w*g(x)
+ *
+ * Because C_(j+1) - C_j is a constant A everywhere, the strips nest exactly
+ * on the sheet. They are cut there, rotated 90 degrees, then each one is
+ * translated down by its index so they all sit on the same wavy plane.
  */
-export function buildCutPlan(d: Design): CutPlan {
-  if (d.alignment === 'sheet') return buildSharedPlan(d);
-  // Flat back / front / centred: each strip needs a straight datum edge, so strips can't share
-  // cuts. Cut every strip as its own blank. In sheet mode, use as many as fit across the sheet.
-  let plan = separateStrips(d, buildSharedPlan(d));
-  if (d.dimMode === 'sheet') {
-    for (let guard = 0; guard < 12 && plan.layout.requiredSheetWidth > plan.layout.sheetWidth + 1e-6 && plan.layout.stripCount > 1; guard++) {
-      const n = plan.layout.stripCount;
-      const avg = plan.layout.requiredSheetWidth / n;
-      const next = Math.min(n - 1, Math.max(1, Math.floor(plan.layout.sheetWidth / avg)));
-      plan = separateStrips(d, buildSharedPlan(d, next));
-    }
-  }
-  return plan;
-}
+export function buildCuts(
+  solved: SolvedDesign,
+  curve: CurveFn,
+  samples: number,
+): CutLayout {
+  const W = Math.max(solved.sheetWidth, 1e-6);
+  const H = solved.sheetHeight;
+  const N = solved.N;
+  const A = solved.amplitude;
+  const w = solved.waveDepth;
+  const margin = solved.waste / 2;
+  const y0 = margin + w;
 
-/**
- * Re-lay the strips of a shared-cut plan as individual blanks. Each keeps its width profile
- * (so the relief is identical) but is placed with a straight datum edge: the back edge for
- * 'back', the front edge for 'front', or the centreline for 'center'.
- */
-function separateStrips(d: Design, base: CutPlan): CutPlan {
-  const k = d.kerf;
-  const cuts: Cut[] = [];
-  const strips: Strip[] = [];
-  const nominalFront: number[] = [];
-  let o = k; // left edge of the current blank
-  for (const s of base.strips) {
-    const w = s.back.map((b, j) => b - s.front[j]);
-    const wm = Math.max(...w);
-    let front: number[];
-    let back: number[];
-    if (d.alignment === 'back') {
-      back = w.map(() => o + wm);
-      front = w.map((v) => o + wm - v);
-    } else if (d.alignment === 'front') {
-      front = w.map(() => o);
-      back = w.map((v) => o + v);
-    } else {
-      const c = o + wm / 2;
-      front = w.map((v) => c - v / 2);
-      back = w.map((v) => c + v / 2);
-    }
-    strips.push({ index: s.index, front, back });
-    nominalFront.push(o);
-    cuts.push({ x: front.map((x) => x - k / 2), kerf: k });
-    cuts.push({ x: back.map((x) => x + k / 2), kerf: k });
-    o += wm + 2 * k;
-  }
-  const required = o - k;
-  const layout = { ...base.layout, requiredSheetWidth: required };
-  if (d.dimMode === 'finished') layout.sheetWidth = required;
-  return { layout, ys: base.ys, cuts, strips, nominalFront };
-}
-
-function buildSharedPlan(d: Design, count?: number): CutPlan {
-  const layout = { ...resolveLayout(d, count) };
-  const n = layout.stripCount;
-  const L = layout.sheetLength;
-  const M = Math.max(8, Math.round(d.samples));
-  const k = d.kerf;
-  const p = d.pitch;
-  const A = d.amplitude;
-  const ys = Array.from({ length: M }, (_, j) => (j / (M - 1)) * L);
-  const vs = ys.map((y) => (L > 0 ? y / L : 0));
-  const at = patternMapping(layout);
-
-  const cuts: Cut[] = [];
-  const strips: Strip[] = [];
-  const nominalFront: number[] = [];
-
-  if (d.pattern.kind === 'heightmap') {
-    const hm = d.pattern.heightmap ?? demoHeightmap();
-    const sign = d.pattern.heightInvert ? -1 : 1;
-    // Keep the image's proportions: it spans the full finished width, so its height on the
-    // piece is width × (h / w). Centre it vertically; past its top/bottom the edge rows
-    // continue (sampleHeightmap clamps), which keeps the relief smooth to cut.
-    const imageHeight = layout.finishedWidth * (hm.h / Math.max(1, hm.w));
-    const vImg = ys.map((y) => (imageHeight > 0 ? 0.5 + (y - L / 2) / imageHeight : 0.5));
-    let front = ys.map(() => 0);
-    cuts.push({ x: front.slice(), kerf: 0 });
-    for (let i = 0; i < n; i++) {
-      // Images always fill the whole finished width (gaps included), so sample at the
-      // strip's centre as a fraction of the actual piece width — unlike procedural
-      // patterns, which keep a fixed scale so gaps don't stretch them.
-      const step = layout.thickness + layout.gap;
-      const u = layout.finishedWidth > 0 ? (i * step + layout.thickness / 2) / layout.finishedWidth : 0.5;
-      const back = front.map((f, j) => {
-        const h = sampleHeightmap(hm, u, vImg[j]);
-        return f + p + sign * A * (2 * h - 1);
-      });
-      strips.push({ index: i, front, back });
-      nominalFront.push(i * (p + k));
-      cuts.push({ x: back.map((b) => b + k / 2), kerf: k });
-      front = back.map((b) => b + k);
-    }
-    const lastCut = cuts[cuts.length - 1];
-    const required = Math.max(...lastCut.x) + k / 2;
-    layout.requiredSheetWidth = required;
-    if (d.dimMode === 'finished') layout.sheetWidth = required;
-  } else {
-    const m = layout.margin;
-    const ctx = {
-      n: layout.patternWidth / layout.thickness,
-      aspect: L > 0 ? layout.patternWidth / L : 1,
-    };
-    const disp = (pt: PatternPoint, v: number): number => {
-      if (d.pattern.kind === 'keyframes') {
-        return keyframeDisplacement(d.pattern.keys, pt.u, v, d.pattern.keySmooth);
-      }
-      return presetDisplacement(d.pattern.preset, d.pattern.params, pt, v, ctx);
-    };
-    const straightEnd = n * p + (n - 1) * k;
-    for (let i = 0; i <= n; i++) {
-      const isEdge = d.straightEdges && (i === 0 || i === n);
-      if (isEdge) {
-        const x = i === 0 ? 0 : straightEnd;
-        cuts.push({ x: ys.map(() => x), kerf: 0 });
-      } else {
-        const base = m + i * (p + k) - k / 2;
-        const pt = at(i, 0);
-        cuts.push({ x: vs.map((v) => base + A * disp(pt, v)), kerf: k });
-      }
-    }
-    for (let i = 0; i < n; i++) {
-      const a = cuts[i];
-      const b = cuts[i + 1];
-      strips.push({
-        index: i,
-        front: a.x.map((x) => x + a.kerf / 2),
-        back: b.x.map((x) => x - b.kerf / 2),
-      });
-      nominalFront.push(m + i * (p + k));
-    }
+  const steps = clamp(Math.round(samples), 40, 600);
+  const xs: number[] = [];
+  const g: number[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    xs.push(t * W);
+    g.push(curve(t));
   }
 
-  return { layout, ys, cuts, strips, nominalFront };
-}
+  const lines: number[][] = [];
+  for (let j = 0; j <= N; j++) {
+    lines.push(g.map((v) => y0 + j * A + w * v));
+  }
 
-/**
- * Map a position in the assembled piece to pattern coordinates.
- * Cut i forms the front face of strip i, which sits at x = i·(t + gap). The pattern is laid
- * out over `patternWidth` (independent of the gap) and centred on the piece, so gaps
- * show the pattern at each strip's true position instead of stretching it.
- * @param frac 0 = the strip's leading face, 0.5 = its centre.
- */
-export function patternMapping(layout: CutPlan['layout']): (i: number, frac: number) => PatternPoint {
-  const t = layout.thickness;
-  const pitch = t + layout.gap;
-  const offset = (layout.finishedWidth - layout.patternWidth) / 2;
-  return (i, frac) => {
-    const x = i * pitch + frac * t - offset;
-    return { s: x / t, u: layout.patternWidth > 0 ? x / layout.patternWidth : 0 };
+  const alignedBottom = g.map((v) => w + w * v);
+  const alignedTop = alignedBottom.map((v) => v + A);
+
+  return {
+    W,
+    H,
+    N,
+    A,
+    w,
+    waste: solved.waste,
+    margin,
+    y0,
+    xs,
+    lines,
+    alignedBottom,
+    alignedTop,
+    minY: margin,
+    maxY: H - margin,
   };
-}
-
-/** Strip width at each sample (back − front). */
-export function stripWidths(s: Strip): number[] {
-  return s.front.map((f, j) => s.back[j] - f);
 }

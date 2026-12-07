@@ -1,189 +1,264 @@
 import { describe, expect, it } from 'vitest';
-import { defaultDesign } from './defaults';
-import { resolveLayout, stripsWidth } from './dimensions';
-import { buildCutPlan, stripWidths } from './cuts';
-import { assemble } from './assembly';
-import { validate } from './validate';
-import { evalKeyCurve } from './patterns/keyframes';
-import type { Design } from './types';
+import { DEFAULT_PARAMS, type DesignParams } from './params';
+import { DEFAULT_CURVE, makeCurve } from './curve';
+import { solve } from './dimensions';
+import { buildCuts } from './cuts';
+import { buildStripTriangles, depthTotal } from './assembly';
+import { buildTemplateSVG } from './template';
 
-const design = (patch: Partial<Design> = {}): Design => ({ ...defaultDesign(), straightEdges: true, gap: 0, ...patch });
-const close = (a: number, b: number, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
+const IN = 25.4;
 
-describe('dimensions', () => {
-  it('fits strips into a sheet', () => {
-    const d = design({ sheet: { width: 1000, length: 500, thickness: 12 }, pitch: 40, kerf: 2 });
-    const l = resolveLayout(d);
-    // floor((1000 + 2) / 42) = 23
-    expect(l.stripCount).toBe(23);
-    expect(l.finishedWidth).toBe(23 * 12);
-    expect(l.requiredSheetWidth).toBeLessThanOrEqual(1000);
-  });
+function base(overrides: Partial<DesignParams> = {}): DesignParams {
+  return {
+    ...DEFAULT_PARAMS,
+    curve: { ...DEFAULT_CURVE },
+    thickness: 0.5 * IN,
+    amplitude: 1 * IN,
+    waveDepthRatio: 0.1,
+    sheetWidth: 24 * IN,
+    sheetHeight: 18 * IN,
+    kerf: 0.125 * IN,
+    ...overrides,
+  };
+}
 
-  it('round-trips sheet → finished → sheet', () => {
-    const d = design({ sheet: { width: 1000, length: 500, thickness: 12 } });
-    const a = resolveLayout(d);
-    const b = resolveLayout({
-      ...d,
-      dimMode: 'finished',
-      finished: { width: a.finishedWidth, height: a.finishedHeight },
-    });
-    expect(b.stripCount).toBe(a.stripCount);
-    expect(b.sheetLength).toBe(a.sheetLength);
-    close(b.sheetWidth, a.requiredSheetWidth);
-  });
-
-  it('reserves margins when edges are cut', () => {
-    const d = design({ straightEdges: false, amplitude: 10, kerf: 2 });
-    const l = resolveLayout({ ...d, dimMode: 'finished', finished: { width: 180, height: 400 } });
-    expect(l.stripCount).toBe(10);
-    close(l.sheetWidth, stripsWidth(10, d.pitch, 2) + 2 * 12);
-  });
-});
-
-describe('cut plan', () => {
-  it('neighbouring strips share a cut, separated by the kerf', () => {
-    const d = design();
-    const plan = buildCutPlan(d);
-    for (let i = 0; i < plan.strips.length - 1; i++) {
-      const a = plan.strips[i];
-      const b = plan.strips[i + 1];
-      a.back.forEach((x, j) => close(b.front[j] - x, d.kerf));
-    }
-  });
-
-  it('strip widths plus kerfs fill the used sheet width', () => {
-    const d = design();
-    const plan = buildCutPlan(d);
-    const n = plan.strips.length;
-    for (let j = 0; j < plan.ys.length; j += 17) {
-      const sum = plan.strips.reduce((s, st) => s + stripWidths(st)[j], 0);
-      close(sum + (n - 1) * d.kerf, stripsWidth(n, d.pitch, d.kerf), 1e-6);
-    }
-  });
-
-  it('keeps factory edges straight and inside the sheet', () => {
-    const plan = buildCutPlan(design());
-    expect(plan.cuts[0].x.every((x) => x === 0)).toBe(true);
-    const last = plan.cuts[plan.cuts.length - 1];
-    expect(new Set(last.x).size).toBe(1);
-  });
-
-  it('starts with wavy outer edges', () => {
-    expect(defaultDesign().straightEdges).toBe(false);
-  });
-
-  it('wavy outer cuts stay inside the sheet', () => {
-    const d = design({ straightEdges: false });
-    const plan = buildCutPlan(d);
-    const minX = Math.min(...plan.cuts[0].x) - d.kerf / 2;
-    const maxX = Math.max(...plan.cuts[plan.cuts.length - 1].x) + d.kerf / 2;
-    expect(minX).toBeGreaterThanOrEqual(-1e-9);
-    expect(maxX).toBeLessThanOrEqual(plan.layout.requiredSheetWidth + 1e-9);
-  });
-
-  it('widths stay positive while amplitude < pitch / 2', () => {
-    const d = design({ amplitude: 19, pitch: 40 });
-    const plan = buildCutPlan(d);
-    for (const s of plan.strips) expect(Math.min(...stripWidths(s))).toBeGreaterThan(0);
-  });
-
-  it('heightmap mode produces the requested relief with back alignment', () => {
-    const d = design();
-    d.pattern = { ...d.pattern, kind: 'heightmap' };
-    const plan = buildCutPlan(d);
-    const asm = assemble(plan, 'back');
-    for (const s of asm.strips) {
-      for (const z of s.zFront) {
-        expect(z).toBeGreaterThanOrEqual(d.pitch - d.amplitude - 1e-6);
-        expect(z).toBeLessThanOrEqual(d.pitch + d.amplitude + 1e-6);
+describe('curve', () => {
+  it('normalises every preset into [-1, 1]', () => {
+    for (const preset of ['sine', 'triangle', 'harmonic', 'complex', 'flat'] as const) {
+      const g = makeCurve({ ...DEFAULT_CURVE, preset });
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i <= 500; i++) {
+        const v = g(i / 500);
+        min = Math.min(min, v);
+        max = Math.max(max, v);
       }
+      expect(min).toBeGreaterThanOrEqual(-1.00001);
+      expect(max).toBeLessThanOrEqual(1.00001);
+      if (preset !== 'flat') expect(max).toBeGreaterThan(0.98);
     }
   });
 });
 
-describe('assembly', () => {
-  it('back alignment makes a flat back', () => {
-    const asm = assemble(buildCutPlan(design()), 'back');
-    for (const s of asm.strips) expect(s.zBack.every((z) => z === 0)).toBe(true);
+describe('sheet-first dimension solver', () => {
+  const s = solve(base());
+
+  it('computes the strip count, sheet cut band and finished depth', () => {
+    expect(s.N).toBe(14);
+    expect(s.finishedWidth).toBeCloseTo(24 * IN, 6);
+    expect(s.patternHeight).toBeCloseTo(444.5, 6);
+    expect(s.finishedDepth).toBeCloseTo(14 * 12.7, 6);
+    expect(s.waveDepth).toBeCloseTo(44.45, 6);
+    expect(s.waste).toBeCloseTo(12.7, 6);
+    expect(s.errors).toEqual([]);
   });
 
-  it('strips are thickness wide and adjacent', () => {
-    const d = design();
-    const asm = assemble(buildCutPlan(d), 'center');
-    asm.strips.forEach((s, i) => {
-      close(s.x0, i * d.sheet.thickness);
-      close(s.x1 - s.x0, d.sheet.thickness);
-    });
+  it('makes the assembled piece only one strip tall (A + 2w), not N*A + 2w', () => {
+    // 1 in amplitude + 2 x 1.75 in wave depth = 4.5 in, not 17.5 in.
+    expect(s.finishedHeight).toBeCloseTo(4.5 * IN, 6);
+    expect(s.finishedHeight).toBeCloseTo(s.amplitude + 2 * s.waveDepth, 6);
+    expect(s.finishedHeight).toBeLessThan(s.patternHeight / 3);
+  });
+
+  it('keeps the cut band on the sheet equal to N*A + 2w', () => {
+    expect(s.patternHeight).toBeCloseTo(s.N * s.amplitude + 2 * s.waveDepth, 6);
+  });
+
+  it('fits inside the sheet with equal top/bottom waste', () => {
+    expect(s.patternHeight + s.waste).toBeCloseTo(s.sheetHeight, 6);
+  });
+});
+
+describe('finished-first dimension solver', () => {
+  const sheet = solve(base());
+  const f = solve(
+    base({
+      mode: 'finished',
+      finishedWidth: sheet.finishedWidth,
+      finishedDepth: sheet.finishedDepth,
+      finishedHeight: sheet.finishedHeight,
+    }),
+  );
+
+  it('round-trips sheet-first results exactly', () => {
+    expect(f.N).toBe(sheet.N);
+    expect(f.amplitude).toBeCloseTo(sheet.amplitude, 6);
+    expect(f.finishedHeight).toBeCloseTo(sheet.finishedHeight, 6);
+    expect(f.finishedDepth).toBeCloseTo(sheet.finishedDepth, 6);
+    expect(f.waveDepth).toBeCloseTo(sheet.waveDepth, 6);
+    expect(f.patternHeight).toBeCloseTo(sheet.patternHeight, 6);
+    expect(f.errors).toEqual([]);
+  });
+
+  it('quantises depth to a whole number of plywood sheets', () => {
+    const params = base({ mode: 'finished', finishedDepth: 180, finishedHeight: 450 });
+    const odd = solve(params);
+    expect(odd.finishedDepth / params.thickness).toBeCloseTo(odd.N, 6);
+    expect(odd.finishedDepth).toBeCloseTo(odd.N * params.thickness, 6);
+    expect(odd.warnings.some((w) => w.includes('quantised'))).toBe(true);
+  });
+
+  it('derives a short finished height when amplitude is pinned', () => {
+    const pinned = solve(
+      base({
+        mode: 'finished',
+        pinAmplitude: true,
+        finishedWidth: 600,
+        finishedDepth: 10 * 12.7,
+        amplitude: 25.4,
+      }),
+    );
+    expect(pinned.N).toBe(10);
+    expect(pinned.finishedHeight).toBeCloseTo(pinned.amplitude + 2 * pinned.waveDepth, 6);
+    expect(pinned.patternHeight).toBeCloseTo(
+      pinned.N * pinned.amplitude + 2 * pinned.waveDepth,
+      6,
+    );
+    expect(pinned.finishedHeight).toBeLessThan(pinned.patternHeight);
+  });
+
+  it('uses a much taller sheet than the finished piece', () => {
+    expect(f.sheetHeight).toBeGreaterThan(f.finishedHeight * 3);
   });
 });
 
 describe('validation', () => {
-  it('catches crossing cuts', () => {
-    const d = design({ amplitude: 30, pitch: 20 });
-    d.pattern = { ...d.pattern, params: { ...d.pattern.params, phaseStep: 0.25 } };
-    const issues = validate(d, buildCutPlan(d));
-    expect(issues.some((i) => i.severity === 'error' && /cross/.test(i.message))).toBe(true);
+  it('rejects an amplitude smaller than kerf + minimum strip width', () => {
+    const s = solve(base({ amplitude: 2 }));
+    expect(s.errors.some((e) => e.includes('cuttable minimum'))).toBe(true);
   });
 
-  it('is quiet for a gentle design', () => {
-    const d = design({ amplitude: 5 });
-    const issues = validate(d, buildCutPlan(d));
-    expect(issues.filter((i) => i.severity !== 'info')).toEqual([]);
+  it('clamps wave depth so at least two strips remain', () => {
+    const s = solve(base({ waveDepthRatio: 0.45 }));
+    expect(s.N).toBeGreaterThanOrEqual(2);
+    expect(s.patternHeight).toBeLessThanOrEqual(s.sheetHeight + 1e-6);
   });
 });
 
-describe('keyframes', () => {
-  it('passes through its points', () => {
-    const pts = [
-      { v: 0, d: 0 },
-      { v: 0.4, d: 1 },
-      { v: 1, d: -0.5 },
-    ];
-    pts.forEach((p) => close(evalKeyCurve(pts, p.v), p.d));
-  });
-});
+describe('cut lines (flat template — unchanged by the assembly fix)', () => {
+  const p = base();
+  const s = solve(p);
+  const layout = buildCuts(s, makeCurve(p.curve), 100);
 
-describe('flat-back strips are cut separately', () => {
-  const mk = (alignment: 'back' | 'front' | 'center') => {
-    const d = defaultDesign();
-    d.alignment = alignment;
-    d.pattern.kind = 'heightmap';
-    return d;
-  };
-  it('gives every strip a straight datum edge', () => {
-    const back = buildCutPlan(mk('back'));
-    for (const s of back.strips) expect(new Set(s.back.map((x) => x.toFixed(6))).size).toBe(1);
-    const front = buildCutPlan(mk('front'));
-    for (const s of front.strips) expect(new Set(s.front.map((x) => x.toFixed(6))).size).toBe(1);
-    const mid = buildCutPlan(mk('center'));
-    for (const s of mid.strips) {
-      const c = s.front.map((f, j) => ((f + s.back[j]) / 2).toFixed(6));
-      expect(new Set(c).size).toBe(1);
+  it('produces N+1 sequential cut lines', () => {
+    expect(layout.lines.length).toBe(s.N + 1);
+    expect(layout.xs.length).toBe(101);
+    for (const line of layout.lines) expect(line.length).toBe(layout.xs.length);
+  });
+
+  it('spaces every cut line by exactly one amplitude step (sequential cuts)', () => {
+    for (let j = 0; j < layout.N; j++) {
+      for (let k = 0; k < layout.xs.length; k++) {
+        expect(layout.lines[j + 1][k] - layout.lines[j][k]).toBeCloseTo(layout.A, 9);
+      }
     }
   });
-  it('keeps widths and never overlaps neighbours or the sheet', () => {
-    const fixed = { ...mk('back'), dimMode: 'finished' as const };
-    const shared = buildCutPlan({ ...fixed, alignment: 'sheet' });
-    const plan = buildCutPlan(fixed);
-    expect(plan.layout.stripCount).toBeGreaterThan(0);
-    plan.strips.forEach((s, i) => {
-      s.front.forEach((f, j) => {
-        expect(s.back[j] - f).toBeCloseTo(shared.strips[i].back[j] - shared.strips[i].front[j], 6);
-        if (i > 0) expect(f).toBeGreaterThan(plan.strips[i - 1].back[j]);
-      });
-    });
-    expect(Math.max(...plan.strips.flatMap((s) => s.back))).toBeLessThanOrEqual(plan.layout.sheetWidth + 1e-6);
+
+  it('never intersects and stays inside the sheet', () => {
+    for (let k = 0; k < layout.xs.length; k++) {
+      for (let j = 0; j <= layout.N; j++) {
+        expect(layout.lines[j][k]).toBeGreaterThanOrEqual(-1e-6);
+        expect(layout.lines[j][k]).toBeLessThanOrEqual(layout.H + 1e-6);
+      }
+      for (let j = 0; j < layout.N; j++) {
+        expect(layout.lines[j + 1][k]).toBeGreaterThan(layout.lines[j][k]);
+      }
+    }
+    expect(layout.minY).toBeCloseTo(s.waste / 2, 6);
+    expect(layout.maxY).toBeCloseTo(layout.H - s.waste / 2, 6);
+  });
+
+  it('gives every strip the same aligned height band', () => {
+    expect(layout.alignedBottom.length).toBe(layout.xs.length);
+    expect(layout.alignedTop.length).toBe(layout.xs.length);
+    for (let k = 0; k < layout.xs.length; k++) {
+      expect(layout.alignedTop[k] - layout.alignedBottom[k]).toBeCloseTo(layout.A, 9);
+      expect(layout.alignedBottom[k]).toBeGreaterThanOrEqual(-1e-6);
+      expect(layout.alignedTop[k]).toBeLessThanOrEqual(s.finishedHeight + 1e-6);
+    }
   });
 });
 
-describe('flat-back strips in sheet mode', () => {
-  it('uses only as many strips as fit the sheet', () => {
-    const d = defaultDesign();
-    d.alignment = 'back';
-    d.pattern.kind = 'heightmap';
-    const plan = buildCutPlan(d);
-    expect(plan.layout.requiredSheetWidth).toBeLessThanOrEqual(d.sheet.width + 1e-6);
-    expect(validate(d, plan).some((i) => i.severity === 'error' && /sheet/.test(i.message))).toBe(false);
+describe('assembly geometry', () => {
+  const p = base();
+  const s = solve(p);
+  const layout = buildCuts(s, makeCurve(p.curve), 40);
+
+  it('emits finite triangle data for every strip', () => {
+    for (let i = 0; i < layout.N; i++) {
+      const tris = buildStripTriangles(layout, i, p.thickness, 0);
+      expect(tris.length).toBeGreaterThan(0);
+      expect(tris.length % 9).toBe(0);
+      expect(Array.from(tris).every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('puts every strip at the same height (top/bottom independent of depth)', () => {
+    const yValues = (i: number): number[] => {
+      const tris = buildStripTriangles(layout, i, p.thickness, 0);
+      const set = new Set<number>();
+      for (let k = 1; k < tris.length; k += 3) set.add(Math.round(tris[k] * 1000) / 1000);
+      return [...set].sort((a, b) => a - b);
+    };
+    expect(yValues(0)).toEqual(yValues(7));
+    expect(yValues(0)).toEqual(yValues(layout.N - 1));
+  });
+
+  it('never exceeds the short assembled height', () => {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < layout.N; i++) {
+      const tris = buildStripTriangles(layout, i, p.thickness, 0);
+      for (let k = 1; k < tris.length; k += 3) {
+        minY = Math.min(minY, tris[k]);
+        maxY = Math.max(maxY, tris[k]);
+      }
+    }
+    expect(minY).toBeGreaterThanOrEqual(-1e-6);
+    expect(maxY).toBeLessThanOrEqual(s.finishedHeight + 1e-6);
+    expect(maxY - minY).toBeLessThan(s.patternHeight * 0.5);
+  });
+
+  it('omits coincident internal faces when packed, restores them when exploded', () => {
+    const packed = buildStripTriangles(layout, 5, p.thickness, 0);
+    const exploded = buildStripTriangles(layout, 5, p.thickness, 2);
+    expect(exploded.length).toBeGreaterThan(packed.length);
+  });
+
+  it('packs to N*T with no explode and adds gaps when exploded', () => {
+    expect(depthTotal(s.N, p.thickness, 0)).toBeCloseTo(s.finishedDepth, 6);
+    expect(depthTotal(s.N, p.thickness, 5)).toBeCloseTo(
+      s.finishedDepth + (s.N - 1) * 5,
+      6,
+    );
+  });
+});
+
+describe('SVG template', () => {
+  const p = base();
+  const s = solve(p);
+  const layout = buildCuts(s, makeCurve(p.curve), 60);
+  const svg = buildTemplateSVG(layout, s, p);
+
+  it('is a self-contained 1:1 SVG with the right physical size', () => {
+    expect(svg.startsWith('<svg xmlns=')).toBe(true);
+    expect(svg).toContain('mm"');
+    expect(svg).toContain('viewBox=');
+    expect(svg.trim().endsWith('</svg>')).toBe(true);
+  });
+
+  it('contains one path per cut line', () => {
+    const cuts = svg.match(/stroke="#c0392b"/g) ?? [];
+    expect(cuts.length).toBe(s.N + 1);
+  });
+
+  it('clips cleanly to a tile viewBox for tiled printing', () => {
+    const tile = buildTemplateSVG(layout, s, p, {
+      viewBox: { x: 0, y: 0, w: 200, h: 200 },
+      widthMM: 200,
+      heightMM: 200,
+    });
+    expect(tile).toContain('viewBox="0 0 200 200"');
+    expect(tile).toContain('width="200mm"');
   });
 });

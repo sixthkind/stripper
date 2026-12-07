@@ -1,9 +1,10 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  base: '/stripper/',
   plugins: [react()],
-  test: { environment: 'node' },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+  },
 });

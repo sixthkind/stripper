@@ -1,114 +1,155 @@
-# Strip art generator
+# Strip Art Studio
 
-A design tool for plywood strip art. You cut a sheet of plywood into strips along a series of curves, rotate every strip 90°, and glue the strips face to face to make a 3D relief.
+A browser tool for designing plywood **strip-art** projects: cut a sheet of
+plywood into sequential wavy strips, rotate each strip 90°, and glue them
+face-to-face so they all sit on one wavy plane. The app previews the assembled
+piece and prints a true 1:1 cutting template for the flat sheet.
 
-**[Use the Strip Art Designer online](https://sixthkind.github.io/stripper/)** — no installation required.
+Everything runs client-side — no backend, no account, no data leaves the browser.
 
-![./demo/preview.png](./demo/preview.png)
-
-
-## Running
+## Run it
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
-npm test        # geometry / export tests
-npm run build
+npm run dev        # http://localhost:5173
 ```
 
-## Features
+Other scripts:
 
-- **3D model** of the assembled piece, with plywood laminations, adjustable raking light, a wall with shadows, and orbit controls.
-- **Room preview**: see the current piece at real scale in an interactive living room, bedroom or kitchen, with orbit controls and a one-click camera reset.
-- **Template view**: Shows the cuts on the original piece of woodcut to scale.
+```bash
+npm test           # geometry / dimension unit tests
+npm run build      # typecheck + production build into dist/
+npm run preview    # serve the production build
+```
 
-![./demo/template.png](./demo/template.png)
-- **Printer templates**: PDF or SVG, print templates to any printer to use a jigsaw to cut the patterns. You can also export the SVG to a laser cutter, CNC or plotter.
-- **End alignment guide**: a 1:1 outline of the strips' bottom and top ends, useful for alignmentment if your design doesn't have a flat back.
-- **Mounting template**: a 1:1 outline template of the backplate, with crosshairs for where to drill and mount strips where they contact the backplate, needed for designs with gaps.
+## The geometry
 
-## Grid mode (egg-crate)
+```
+ Flat sheet (template)                    Assembled piece (side view, across depth)
+ y ↑  ~~~~~~~~~~~~~~  C_N                  z ↑  ~~~~~~ wavy top edge (same for every strip)
+    │ ~~~~~~~~~~~~~~  C_2                     │  ▤ ▤ ▤ ▤ ▤ ▤ ▤   ← N strips, all level
+    │ ~~~~~~~~~~~~~~  C_1                     │  ~~~~~~ wavy bottom edge
+    │ ~~~~~~~~~~~~~~  C_0                     └──────────────────→ y (depth = N·T)
+    └────────────────────→ x (W_s)
+    thickness T into page
+```
 
-Switch **Strips | Grid** in the top bar to design a different kind of piece: two sets of plywood ribs standing on edge that cross at 90° and slot together with half-lap joints. Each rib's back edge is straight (it sits on the wall) and its front edge follows the relief.
+There are `N` strips and `N+1` **sequential** cut lines:
 
-- **Settings**: finished width and height, measured ply thickness, number of horizontal and vertical ribs, base depth plus relief, slot height and clearance, which set runs unbroken across the front, and a pattern (the same presets, or an image heightmap).
-- **Built to be buildable**: every slot bottom sits at the same height above the back, and each set's slots are in the same places on every rib. Every blank in a set is ripped to the same height. So you can clamp a whole set into a stack and gang-cut all its slots at once, before cutting any curves.
-- **Rotate grid 45°**: turns both sets to ±45° inside the same width × height rectangle, so the piece is still a square (or whatever rectangle you set) and the ribs become shorter toward the corners. Rib lengths are worked out for you. Ribs that would be held by fewer than two joints are left out, and the ends are cut square, so the edge is stepped. Each blank carries a centre tick, and every set's slots are at the same offsets from it, so a set can still be stacked on the ticks and gang-cut.
-- **Paint**: the same schemes as Strips (solid, two-colour alternate, gradient, palette, random, shuffle) plus **One colour per rib set**, which gives the two sets their own colours. Choose whether the cut edges, the rib faces or the whole rib is painted, matte/satin/gloss, and stain (grain shows through). The 3D view and the room preview show it, and the template gets a colour swatch on every blank plus a colour schedule listing which ribs get which colour. Paint after cutting and before assembly, and keep the slot walls thin or masked, since each coat thickens the joint.
-- **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
-- **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
+```
+C_j(x) = y0 + j·A + w·g(x)        j = 0 … N
+```
 
-## Experiments
+- `A` — **amplitude**: a length that is exactly the vertical step between
+  successive cut curves, and also the height of one standing strip.
+- `w` — **wave depth**: half the peak-to-peak of the generating curve `g(x) ∈ [-1, 1]`.
+- Because `C_(j+1) − C_j = A` everywhere, strip *i*'s top cut **is** strip
+  *i+1*'s bottom cut, so the strips nest exactly on the sheet.
 
-Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
+Each strip is rotated 90° about its long axis: sheet height becomes assembled
+height and plywood thickness `T` becomes assembled depth. Crucially, each
+strip is then **translated back down by its own index** so they are all at the
+same height. Strip `i` on the sheet spans `[y0 + i·A + w·g, y0 + (i+1)·A +
+w·g]`; after translation every strip spans the identical band `[w + w·g,
+w + A + w·g]`. The top and bottom of the finished piece are therefore one
+wavy plane repeated across the depth — the same curve appears on the front
+and back.
 
-### Tri-grid (triaxial egg-crate)
+### Two different heights
 
-Open **Tri-grid** from the Experiments menu for three sets of ribs (A, B and C) at 60° to each other, laid on a triangular lattice so all three cross at every joint. The open cells are triangles, so the finished lattice is rigid.
+The height of the cut band **on the sheet** and the height of the **assembled
+piece** are not the same thing:
 
-- **Joints**: at each joint the depth is split into three bands. The back set is solid from the wall up to the *back band top*, the middle set up to the *middle band top*, and the front set from there to the front. Each rib is slotted where the other two are solid, so you stand the back set up and drop the middle set and then the front set in from the front. Because the ribs cross at 60°, the straight-cut slots are √3 × the ply thickness wide. That leaves small gaps at each joint, so glue every joint.
-- **Built to be buildable**: every rib in every set has a slot every *joint spacing*, and the same *overhang* past its end slots. So on every rib the slot centres sit at the same distances from the end, and one spacing jig cuts all three sets. Each set's blanks share one height, so you can stack a set and gang-cut its slots.
-- **Settings**: size, measured thickness, joint spacing (the triangle side), whether set A runs horizontally or vertically, overhang, base depth and relief, the two band heights, slot clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
-- **Template and checks**: the same nested-blank layout as grid mode, with every slot labelled with the two ribs that cross there. Checks cover material in each band, material between slots, cell openings, overhang limits, saw radius and sheet fit.
+```
+H_cut = N·A + 2w          vertical extent of the cut lines on the plywood
+H_f   = A + 2w            height of the assembled piece (ONE strip + wave)
+D_f   = N·T               depth (sheet height folds into depth)
+W_f   = W_s               width unchanged
+```
 
-### Hex (hexagons and triangles)
+Wave depth is entered as a fraction `r` of the *cut band*, so `w = r·H_cut`
+and `H_cut = N·A / (1 − 2r)`. Defining it this way keeps the flat template
+unchanged regardless of the assembly, and makes the sheet-first /
+finished-first conversion exactly reversible.
 
-Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular hexagons with small triangles between them (the trihexagonal tiling). A pure honeycomb can't be made from long slotted ribs, because every corner is a Y where three short edges meet. This pattern can: it is three sets of ribs (A, B and C) at 60°, each shifted so ribs only ever cross **two at a time**. Every joint is a simple half-lap, so it is easier to cut than Tri-grid.
+### Dimension modes
 
-- **Joints**: the three sets are layered back, middle, front. Where two ribs cross, the one further forward is slotted from the back and the other from the front, with every slot bottom the same *slot height* above the back. So the back set has only front slots, the front set only back slots, and the middle set both. Assemble by standing the back set on its backs, then dropping the middle set and the front set in from the front. Because the ribs cross at 60°, the straight-cut slots are √3 × the ply thickness wide, which leaves small gaps: glue every joint.
-- **Built to be buildable**: slots are *joint spacing* (the hexagon side) apart on every rib, with the same *overhang* past the end slots, so one spacing jig cuts all three sets. Back-set and front-set ribs can each be gang-cut as one stack. Middle ribs come in two types (their slots alternate back/front starting on either side), and the template lists which ribs are which, so you cut each type as its own stack.
-- **Settings**: size, measured thickness, joint spacing, whether set A runs horizontally or vertically, overhang, base depth and relief, slot height and clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
-- **Template and checks**: the same nested-blank layout as the other rib modes, with the crossing rib named at every slot. Checks cover material above and below the slots, material between slots, triangle openings, overhang limits, saw radius and sheet fit.
+| | inputs | derived |
+|---|---|---|
+| **From plywood sheet** | `W_s, H_s, T, A, w` | `N = floor(H_s(1−2r)/A)`, `H_cut = N·A/(1−2r)`, `D_f = N·T`, `H_f = A + 2w`, waste `= H_s − H_cut` |
+| **From finished size** | `W_f, D_f, H_f, T, w` | `N = round(D_f/T)`, `A = H_f(1−2r)/(1 + 2r(N−1))`, `H_cut = N·A/(1−2r)`, minimum sheet `W_f × H_cut` |
 
-## Config
-  
-- **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
-- **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
-- **Gap between strips**: a slider that spaces the strips apart in the finished piece (with spacers). The pattern is laid out across the finished piece in real millimetres, so gaps leave out slices of it instead of stretching it:
-  - in *sheet* mode the piece gets wider
-  - in *finished* mode the width stays the same and fewer strips are needed.
-- **Depth alignment**:
-  - flat back (for wall mounting)
-  - flat front
-  - centred
-  - follow the cut pattern. With **Rest on back**, which is on by default, each strip is tilted slightly into the pose it settles in when laid back-down on a flat board: it touches the board at two contact points with its weight balanced between them. The whole back then sits on one plane, ready for mounting on a board. The glue guide lists each strip's contact points. Checks warn about strips that balance on a single bump and would rock.
-- **Patterns**:
-  - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
-  - **hand-drawn** key curves, interpolated across the stack
-  - an **image** heightmap, where brightness sets the relief.
-- **Paint**: colour the strips with one of these schemes:
-  - natural wood
-  - solid colour
-  - two-colour alternate
-  - gradient: across the strips, along them, or diagonal; smooth or in a set number of steps
-  - palette repeat
-  - random from a palette, with no two neighbours alike.
+`T` is always required. Depth is quantised to whole strips (`D_f = N·T`), so
+the app reports the actually achievable depth. In finished mode you can **pin
+amplitude** to keep it as an input; finished height then becomes a readout.
 
-  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. There are starter palettes. The template puts a colour swatch on each strip and lists which strips get which colour, so you can paint in batches.
-- **Wood types**: maple (lightest), birch ply, pine, oak, cherry, walnut or wenge (darkest), for the strips and the backplate. Each sets the colour of the face veneer, the plywood layers and the grain. The strips' wood also shows through a stain.
-- **Backplate**: an optional board behind the piece, with a set thickness and border. Its surface can be wood (any of the wood types) or painted (colour plus matte/satin/gloss finish). It shows in the 3D view, and its cut size appears in the panel and on the cutting template. With *Rest on back*, the strips' contact points sit exactly on the board.
-- **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
-- **Export**:
-  - a true-scale **SVG** in mm, for a laser, CNC or plotter
-  - a **tiled PDF** (A4, A3 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.
-- **Glue guide** (its own view, plus *Guide PDF* and *Guide SVG* exports) for lining the strips up in depth, which matters most with *follow cut pattern* alignment. It contains:
-  - 1:1 outlines of each strip's bottom and top end, in assembly order and including any gaps
-  - a heavy straight-edge reference line behind the piece
-  - a depth ruler
-  - a table of distances from that line to each strip's back corner.
+**Worked example.** A 24 × 18 in sheet, ½ in plywood, 1 in amplitude and
+1.75 in wave depth gives 14 strips:
 
-  To use it, stand the strips on the bottom outline while gluing, or measure from a straight edge.
-- **Mounting template** (its own view, plus *Mounting PDF…* and *Mounting SVG*): a 1:1 template of the backplate. It shows each strip's footprint and red crosshairs at its glue + screw points: the contact points with *Rest on back*, otherwise ¼ and ¾ along the strip, and always at least 15 mm in from the ends. Strips that rock also get shim heights. Print the *board back* version to drill screw holes from behind. The cover page lists every point measured from the board's corner. Suggested method: glue (PVA on bare wood, or thickened epoxy) at each crosshair, with a short screw from behind as the clamp, and spacer blocks in the gaps.
-- **PDF previews**: *Template PDF…* and *Guide PDF…* open the generated PDF in a preview window. You can switch paper size there (A4, A3 or Letter), see the page count, then download. Pages that would be blank are left out. Paper orientation is chosen to print the fewest sheets, with the paper's long side along the design's long side when the counts tie. The guide prints only its full-size outlines as tiles; its instructions and table go on the cover page.
-- **Save / Open** the project as JSON. The app also autosaves in the browser.
+```
+finished: 24 in wide × 4.5 in tall × 7 in deep
+sheet:    24 × 18 in (the 18 in of height becomes 7 in of depth)
+```
 
-## Code layout
+To make the piece taller, increase **amplitude** or **wave depth** — not the
+sheet height. A bigger sheet means more strips and therefore more depth.
 
-- `src/core`: pure geometry, which has tests.
-  - `dimensions`: works out the layout
-  - `cuts`: the cut curves and strips
-  - `assembly`: places the strips in 3D
-  - `validate`
-  - `patterns/*`
-- `src/export`: one set of template primitives (`template.ts`) is rendered to the screen, to SVG and to PDF, so they always match.
-- `src/ui`: the React, three.js and zustand front end.
+## Controls
+
+- **View** — 3D model / template / side-by-side split, plus template zoom
+  (`Fit`, ½×, 1×, 2×, 4×).
+- **Dimensions** — mode toggle, mm/inch units, sheet or finished dimensions,
+  plywood thickness.
+- **Amplitude & wave** — amplitude as a dimensioned length, wave depth as a
+  slider. Small amplitude → more strips → a deeper finished piece.
+- **Pattern** — sine, triangle, harmonic and complex presets; frequency,
+  phase, harmonic count/mix and curve sample count.
+- **3D display** — exploded-view gap, cut-edge outlines, alternating wood
+  tones, bounding box.
+- **Template** — kerf width, dashed kerf allowance, strip numbers, dimension
+  lines and title block.
+
+The **Results** panel and status bar show strip count, cut-line count,
+finished size, required sheet, cut band, waste, strip width after kerf,
+wavelength, and any validation errors or warnings.
+
+## Exporting the template
+
+- **Download 1:1 SVG** — a self-contained SVG whose user units are
+  millimetres (`width`/`height` in `mm`), so the sheet outline prints at its
+  exact physical size. A scale bar is included to verify.
+- **Print / Save as PDF** — uses `@page` sized to the sheet for a single-page
+  1:1 PDF. Print at **100% / actual size** (disable "fit to page").
+- **Tile across standard pages** — splits the drawing across US Letter or A4
+  pages using shifted SVG viewBoxes; each tile stays exactly 1:1. Match the
+  cut lines at the tile edges when assembling the pages.
+
+Red lines are the cuts; hatched bands at the top and bottom are waste to trim
+off; numbers give the glue order.
+
+## Physical notes
+
+- Cut lines are **vertical translations** of one curve, so strips have constant
+  *vertical* width `A`. Their true width measured perpendicular to the cut
+  shrinks where the wave is steep (`A·cos θ`). The app warns when the
+  wavelength is too short relative to the amplitude.
+- The saw kerf reduces each strip to `A − kerf`. The template can show a
+  dashed kerf allowance; the 3D preview uses the nominal step.
+- Amplitude is clamped to at least `kerf + 3 mm` so a cuttable strip remains.
+- When the strips are packed, adjacent strips share a full face. Those
+  coincident internal faces are omitted from the mesh to avoid z-fighting;
+  they reappear as soon as the exploded view creates a real gap.
+
+## Layout
+
+```
+src/core/       pure, DOM-free math: curve, cuts, dimensions, assembly, SVG template
+src/render/     three.js scene, assembled mesh, template view
+src/ui/         control panel
+src/print/      hidden print layout (single page or tiled)
+src/App.tsx     state wiring
+```
+
+`src/core/core.test.ts` covers curve normalisation, both dimension solvers,
+their round trip, validation, sequential cut spacing, the shared aligned
+height band, mesh data and SVG output.
