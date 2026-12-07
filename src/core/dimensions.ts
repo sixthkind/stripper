@@ -16,7 +16,7 @@ export function edgeMargin(d: Design): number {
  * - sheet mode: the sheet is given; fit as many strips as possible.
  * - finished mode: the finished width/height is given; work out the sheet needed.
  */
-export function resolveLayout(d: Design): Layout {
+export function resolveLayout(d: Design, count?: number): Layout {
   const t = d.sheet.thickness;
   const p = d.pitch;
   const k = d.kerf;
@@ -31,7 +31,7 @@ export function resolveLayout(d: Design): Layout {
 
   if (d.dimMode === 'sheet') {
     const available = d.sheet.width - totalMargin;
-    stripCount = Math.max(1, Math.floor((available + k) / (p + k)));
+    stripCount = count ?? Math.max(1, Math.floor((available + k) / (p + k)));
     sheetLength = d.sheet.length;
     sheetWidth = d.sheet.width;
   } else {

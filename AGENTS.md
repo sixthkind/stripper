@@ -64,7 +64,8 @@ demo/        demo.json (loaded by the Demo menu item), README screenshots
 ```
 Design
   → resolveLayout        dimensions.ts   sheet vs finished size, strip count
-  → buildCutPlan         cuts.ts         cut curves and strips on the sheet
+  → buildCutPlan         cuts.ts         cut curves and strips on the sheet. 'sheet' alignment shares cuts; back/front/center
+                                         cut each strip as its own blank with a straight datum edge (separateStrips)
   → assemble             assembly.ts     rotate and place strips in 3D (alignment, rest on back)
   → validate / validateAssembly  validate.ts   Issue[] (error | warning | info)
 ```

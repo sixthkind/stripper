@@ -109,6 +109,9 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
             { value: 'sheet', label: 'Follow cut pattern' },
           ]}
         />
+        {d.alignment !== 'sheet' && (
+          <p className="hint">Each strip is cut on its own, with a straight {d.alignment === 'center' ? 'centre line' : d.alignment === 'back' ? 'back edge' : 'front edge'}, so the template uses more sheet.</p>
+        )}
         {d.alignment === 'sheet' && (
           <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
             <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
@@ -131,7 +134,11 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
       <Section title="Pattern">
         <Segmented
           value={d.pattern.kind}
-          onChange={(kind) => s.updatePattern({ kind })}
+          onChange={(kind) => {
+            s.updatePattern({ kind });
+            // An image's relief is each strip's width, which only reads correctly with a flat back.
+            if (kind === 'heightmap' && d.alignment === 'sheet') s.update({ alignment: 'back' });
+          }}
           options={[
             { value: 'preset', label: 'Presets' },
             { value: 'keyframes', label: 'Hand-drawn' },

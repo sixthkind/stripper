@@ -143,3 +143,47 @@ describe('keyframes', () => {
     pts.forEach((p) => close(evalKeyCurve(pts, p.v), p.d));
   });
 });
+
+describe('flat-back strips are cut separately', () => {
+  const mk = (alignment: 'back' | 'front' | 'center') => {
+    const d = defaultDesign();
+    d.alignment = alignment;
+    d.pattern.kind = 'heightmap';
+    return d;
+  };
+  it('gives every strip a straight datum edge', () => {
+    const back = buildCutPlan(mk('back'));
+    for (const s of back.strips) expect(new Set(s.back.map((x) => x.toFixed(6))).size).toBe(1);
+    const front = buildCutPlan(mk('front'));
+    for (const s of front.strips) expect(new Set(s.front.map((x) => x.toFixed(6))).size).toBe(1);
+    const mid = buildCutPlan(mk('center'));
+    for (const s of mid.strips) {
+      const c = s.front.map((f, j) => ((f + s.back[j]) / 2).toFixed(6));
+      expect(new Set(c).size).toBe(1);
+    }
+  });
+  it('keeps widths and never overlaps neighbours or the sheet', () => {
+    const fixed = { ...mk('back'), dimMode: 'finished' as const };
+    const shared = buildCutPlan({ ...fixed, alignment: 'sheet' });
+    const plan = buildCutPlan(fixed);
+    expect(plan.layout.stripCount).toBeGreaterThan(0);
+    plan.strips.forEach((s, i) => {
+      s.front.forEach((f, j) => {
+        expect(s.back[j] - f).toBeCloseTo(shared.strips[i].back[j] - shared.strips[i].front[j], 6);
+        if (i > 0) expect(f).toBeGreaterThan(plan.strips[i - 1].back[j]);
+      });
+    });
+    expect(Math.max(...plan.strips.flatMap((s) => s.back))).toBeLessThanOrEqual(plan.layout.sheetWidth + 1e-6);
+  });
+});
+
+describe('flat-back strips in sheet mode', () => {
+  it('uses only as many strips as fit the sheet', () => {
+    const d = defaultDesign();
+    d.alignment = 'back';
+    d.pattern.kind = 'heightmap';
+    const plan = buildCutPlan(d);
+    expect(plan.layout.requiredSheetWidth).toBeLessThanOrEqual(d.sheet.width + 1e-6);
+    expect(validate(d, plan).some((i) => i.severity === 'error' && /sheet/.test(i.message))).toBe(false);
+  });
+});

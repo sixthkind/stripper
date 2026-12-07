@@ -12,7 +12,62 @@ import type { Cut, CutPlan, Design, Strip } from './types';
  * instead define each strip's width and the cuts are found by accumulating widths.
  */
 export function buildCutPlan(d: Design): CutPlan {
-  const layout = { ...resolveLayout(d) };
+  if (d.alignment === 'sheet') return buildSharedPlan(d);
+  // Flat back / front / centred: each strip needs a straight datum edge, so strips can't share
+  // cuts. Cut every strip as its own blank. In sheet mode, use as many as fit across the sheet.
+  let plan = separateStrips(d, buildSharedPlan(d));
+  if (d.dimMode === 'sheet') {
+    for (let guard = 0; guard < 12 && plan.layout.requiredSheetWidth > plan.layout.sheetWidth + 1e-6 && plan.layout.stripCount > 1; guard++) {
+      const n = plan.layout.stripCount;
+      const avg = plan.layout.requiredSheetWidth / n;
+      const next = Math.min(n - 1, Math.max(1, Math.floor(plan.layout.sheetWidth / avg)));
+      plan = separateStrips(d, buildSharedPlan(d, next));
+    }
+  }
+  return plan;
+}
+
+/**
+ * Re-lay the strips of a shared-cut plan as individual blanks. Each keeps its width profile
+ * (so the relief is identical) but is placed with a straight datum edge: the back edge for
+ * 'back', the front edge for 'front', or the centreline for 'center'.
+ */
+function separateStrips(d: Design, base: CutPlan): CutPlan {
+  const k = d.kerf;
+  const cuts: Cut[] = [];
+  const strips: Strip[] = [];
+  const nominalFront: number[] = [];
+  let o = k; // left edge of the current blank
+  for (const s of base.strips) {
+    const w = s.back.map((b, j) => b - s.front[j]);
+    const wm = Math.max(...w);
+    let front: number[];
+    let back: number[];
+    if (d.alignment === 'back') {
+      back = w.map(() => o + wm);
+      front = w.map((v) => o + wm - v);
+    } else if (d.alignment === 'front') {
+      front = w.map(() => o);
+      back = w.map((v) => o + v);
+    } else {
+      const c = o + wm / 2;
+      front = w.map((v) => c - v / 2);
+      back = w.map((v) => c + v / 2);
+    }
+    strips.push({ index: s.index, front, back });
+    nominalFront.push(o);
+    cuts.push({ x: front.map((x) => x - k / 2), kerf: k });
+    cuts.push({ x: back.map((x) => x + k / 2), kerf: k });
+    o += wm + 2 * k;
+  }
+  const required = o - k;
+  const layout = { ...base.layout, requiredSheetWidth: required };
+  if (d.dimMode === 'finished') layout.sheetWidth = required;
+  return { layout, ys: base.ys, cuts, strips, nominalFront };
+}
+
+function buildSharedPlan(d: Design, count?: number): CutPlan {
+  const layout = { ...resolveLayout(d, count) };
   const n = layout.stripCount;
   const L = layout.sheetLength;
   const M = Math.max(8, Math.round(d.samples));
