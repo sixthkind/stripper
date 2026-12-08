@@ -10,8 +10,8 @@ export type StripFace = 'front' | 'back' | 'cap' | 'side';
 /** Material group indices on a strip geometry. */
 export const GROUP = { front: 0, backCaps: 1, sides: 2 } as const;
 
-/** Linear-RGB vertex colour for a face at height y. */
-export type FaceColorFn = (face: StripFace, y: number) => V3;
+/** Linear-RGB vertex colour for a face at height y; `side` is 0/1 for the two glue faces. */
+export type FaceColorFn = (face: StripFace, y: number, side?: number) => V3;
 
 const WHITE: V3 = [1, 1, 1];
 
@@ -39,6 +39,7 @@ export function buildStripGeometry(
     na: V3, nb: V3, nc: V3,
     ua: number[], ub: number[], uc: number[],
     want: V3,
+    side?: number,
   ) => {
     // Ensure counter-clockwise winding as seen from outside.
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -54,11 +55,11 @@ export function buildStripGeometry(
     pos.push(...a, ...b, ...c);
     nor.push(...na, ...nb, ...nc);
     uv.push(...ua, ...ub, ...uc);
-    col.push(...colorAt(face, a[1]), ...colorAt(face, b[1]), ...colorAt(face, c[1]));
+    col.push(...colorAt(face, a[1], side), ...colorAt(face, b[1], side), ...colorAt(face, c[1], side));
   };
-  const quad = (face: StripFace, p: V3[], n: V3[], u: number[][], want: V3) => {
-    tri(face, p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], u[2], want);
-    tri(face, p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want);
+  const quad = (face: StripFace, p: V3[], n: V3[], u: number[][], want: V3, side?: number) => {
+    tri(face, p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], u[2], want, side);
+    tri(face, p[0], p[2], p[3], n[0], n[2], n[3], u[0], u[2], u[3], want, side);
   };
 
   const faceNormal = (yv: number[], z: number[], j: number, sign: number): V3 => {
@@ -129,9 +130,9 @@ export function buildStripGeometry(
   const edgeCount = pos.length / 3;
 
   // --- group 2: glue faces (sheet faces after rotation)
-  for (const [x, nx] of [
-    [s.x0, -1],
-    [s.x1, 1],
+  for (const [x, nx, side] of [
+    [s.x0, -1, 0],
+    [s.x1, 1, 1],
   ] as const) {
     const n: V3 = [nx, 0, 0];
     for (let j = 0; j < M - 1; j++) {
@@ -151,6 +152,7 @@ export function buildStripGeometry(
           [s.zBack[j + 1] / 120, s.yBack[j + 1] / 400],
         ],
         n,
+        side,
       );
     }
   }

@@ -1,6 +1,6 @@
 import type { Assembly } from '../core/assembly';
 import type { CutPlan, Design } from '../core/types';
-import { paintAt } from '../core/paint';
+import { paintAt, sideColours } from '../core/paint';
 import type { Prim, PrimClass, TemplateDrawing } from './template';
 import type { CoverContent } from './pdfTiled';
 
@@ -161,7 +161,8 @@ export function buildAlignmentGuide(
       ];
       if (opts.fills) {
         const v = endIdx === 0 ? 0 : 1;
-        const fill = painted ? paintAt(d.paint, i, n, v) ?? undefined : undefined;
+        const sides = d.paint.target === 'sides' ? sideColours(d.paint) : null;
+        const fill = painted ? (sides ? sides[0] : paintAt(d.paint, i, n, v)) ?? undefined : undefined;
         prims.push({ k: 'poly', cls: 'strip', closed: true, pts: rect.map(([x, yy]) => [r2(x), r2(yy)] as [number, number]), strip: i, fill });
       }
       prims.push({ k: 'poly', cls: 'cut', closed: true, pts: rect.map(([x, yy]) => [r2(x), r2(yy)] as [number, number]) });

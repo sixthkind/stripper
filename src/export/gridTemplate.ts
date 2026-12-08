@@ -2,6 +2,7 @@ import type { GridDesign, Units } from '../core/types';
 import type { BlankPlacement, GridNest, GridPlan, GridRib } from '../core/grid';
 import type { Prim, TemplateDrawing } from './template';
 import { ribPaintAt, ribSchedule } from '../core/gridPaint';
+import { sideColours } from '../core/paint';
 
 const SURFACES = { front: 'cut edges', sides: 'rib faces', all: 'all surfaces' } as const;
 
@@ -145,12 +146,21 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
     const spacing = rib.set === 'rows' ? sx : sy;
     const size = r2(Math.max(4, Math.min(14, (spacing - plan.slotWidth) * 0.3, g.baseDepth * 0.35)));
     out.push({ k: 'text', cls: 'label', x: X(labelSpot(rib)), y: Y(g.baseDepth * 0.5 - size * 0.35), size, text: rib.id, anchor: 'middle' });
-    // Paint swatch under the id: the colour at the rib's middle.
+    // Paint swatch under the id: the colour at the rib's middle, or both broad faces.
     if (g.paint.mode !== 'natural') {
-      const mid = [rib.origin[0] + rib.dir[0] * rib.length * 0.5, rib.origin[1] + rib.dir[1] * rib.length * 0.5];
-      const hex = ribPaintAt(g.paint, rib.set, rib.index, counts, mid[1] / Math.max(1, plan.height));
       const sw = r2(Math.min(size * 0.8, 7));
-      if (hex) out.push({ k: 'swatch', x: r2(X(labelSpot(rib)) - sw / 2), y: Y(g.baseDepth * 0.5 - size * 0.35) + 1.5, size: sw, fill: hex });
+      const y = Y(g.baseDepth * 0.5 - size * 0.35) + 1.5;
+      const sides = g.paint.target === 'sides' ? sideColours(g.paint) : null;
+      if (sides) {
+        const cx = X(labelSpot(rib));
+        const gap = sw * 0.2;
+        out.push({ k: 'swatch', x: r2(cx - sw - gap / 2), y, size: sw, fill: sides[0] });
+        out.push({ k: 'swatch', x: r2(cx + gap / 2), y, size: sw, fill: sides[1] });
+      } else {
+        const mid = [rib.origin[0] + rib.dir[0] * rib.length * 0.5, rib.origin[1] + rib.dir[1] * rib.length * 0.5];
+        const hex = ribPaintAt(g.paint, rib.set, rib.index, counts, mid[1] / Math.max(1, plan.height));
+        if (hex) out.push({ k: 'swatch', x: r2(X(labelSpot(rib)) - sw / 2), y, size: sw, fill: hex });
+      }
     }
     // Crossing ids beside each slot, inside the material.
     const small = r2(Math.max(2.5, Math.min(5, (spacing - plan.slotWidth) * 0.12)));
@@ -201,15 +211,23 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
   ];
   if (g.paint.mode !== 'natural') {
     const how = `${g.paint.stain ? 'stain' : 'paint'}, ${g.paint.finish}, on ${SURFACES[g.paint.target]}`;
-    const schedule = ribSchedule(g.paint, plan);
+    const sides = g.paint.target !== 'front' ? sideColours(g.paint) : null;
+    const schedule = g.paint.target === 'sides' && sides ? null : ribSchedule(g.paint, plan);
     if (schedule) {
       lines.push(`5. Paint (${how}) after cutting, before assembly. The swatch on each blank shows its colour:`);
       const MAX = 14;
       for (const e of schedule.slice(0, MAX)) lines.push(`   ${e.color.toUpperCase()}: ribs ${e.ribs.join(', ')}`);
       if (schedule.length > MAX) lines.push(`   ...and ${schedule.length - MAX} more colours (see the swatch on each blank).`);
+    } else if (g.paint.target === 'sides' && sides) {
+      lines.push(`5. Paint (${how}) after cutting, before assembly. The two broad faces get different colours:`);
+      lines.push(`   ${sides[0].toUpperCase()}: face A of every rib`);
+      lines.push(`   ${sides[1].toUpperCase()}: face B of every rib`);
     } else {
       const where = g.paint.direction === 'along' ? 'up the piece, bottom to top' : 'diagonally across the piece';
       lines.push(`5. Paint (${how}) after cutting, before assembly. Colour changes ${where}; the swatch on each blank is its colour at the middle. Stops: ${g.paint.colors.map((c) => c.toUpperCase()).join(', ')}.`);
+    }
+    if (sides && g.paint.target === 'all') {
+      lines.push(`   Side faces: ${sides[0].toUpperCase()} on face A of every rib, ${sides[1].toUpperCase()} on face B.`);
     }
     lines.push(`   Keep the slot walls thin or masked: each coat adds film to the joint, so raise the slot clearance if the ribs bind.`);
   }

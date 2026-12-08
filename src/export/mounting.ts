@@ -1,6 +1,6 @@
 import type { Assembly, AssembledStrip } from '../core/assembly';
 import { plateBox, type PlateBox } from '../core/backplate';
-import { paintAt } from '../core/paint';
+import { paintAt, sideColours } from '../core/paint';
 import { isRocking } from '../core/validate';
 import type { CutPlan, Design } from '../core/types';
 import type { CoverContent } from './pdfTiled';
@@ -109,7 +109,8 @@ export function buildMountingTemplate(
     const [lo, hi] = footprint(s);
     const pts = rect(s.x0, lo, s.x1, hi);
     if (opts.fills) {
-      const fill = painted ? paintAt(d.paint, s.index, n, 0.5) ?? undefined : undefined;
+      const sides = d.paint.target === 'sides' ? sideColours(d.paint) : null;
+      const fill = painted ? (sides ? sides[0] : paintAt(d.paint, s.index, n, 0.5)) ?? undefined : undefined;
       prims.push({ k: 'poly', cls: 'strip', closed: true, pts, strip: s.index, fill });
     }
     prims.push({ k: 'poly', cls: 'mark', closed: true, pts });

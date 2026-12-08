@@ -86,9 +86,9 @@ function StripMesh({
     // Natural face-veneer tones, varied per strip so the stack reads as separate pieces.
     const tones = WOODS[paint.wood].face;
     const tone = lin(tones[strip.index % tones.length]);
-    const colorAt = (face: StripFace, y: number): V3 => {
+    const colorAt = (face: StripFace, y: number, side?: number): V3 => {
       if (painted[face]) {
-        const hex = paintAt(paint, strip.index, count, y / L);
+        const hex = paintAt(paint, strip.index, count, y / L, side);
         if (hex) {
           // A stain tints the wood rather than hiding it; lift it so the grain stays visible.
           return lin(paint.stain ? mixHex(hex, '#ffffff', 0.2) : hex);

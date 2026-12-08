@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPaint, defaultDesign } from './defaults';
-import { formatRanges, gradientAt, mixHex, paintAt, paintSchedule } from './paint';
+import { formatRanges, gradientAt, mixHex, paintAt, paintSchedule, sideColours } from './paint';
 import { buildCutPlan } from './cuts';
 import { buildTemplate } from '../export/template';
 import { templateToSvg } from '../export/svg';
@@ -62,6 +62,21 @@ describe('paint schemes', () => {
     expect(gradientAt([A, B], 0)).toBe(A);
   });
 
+  it('can paint the two side faces different colours', () => {
+    const p = P({ mode: 'alternate', colors: [A, B], splitSides: true, sideColors: [C, B] });
+    expect(sideColours(p)).toEqual([C, B]);
+    expect(paintAt(p, 0, 10, 0.5, 0)).toBe(C);
+    expect(paintAt(p, 0, 10, 0.5, 1)).toBe(B);
+    expect(paintAt(p, 0, 10, 0.5)).toBe(A); // the front still follows the scheme
+    expect(paintAt(P({ mode: 'solid', colors: [A], splitSides: true, sideColors: [C, B] }), 0, 10, 0.5, 1)).toBe(B);
+  });
+
+  it('uses the scheme on both sides when split sides is off', () => {
+    const p = P({ mode: 'solid', colors: [A] });
+    expect(sideColours(p)).toBeNull();
+    expect(paintAt(p, 0, 10, 0.5, 1)).toBe(A);
+  });
+
   it('schedules strips by colour', () => {
     const s = paintSchedule(P({ mode: 'alternate', colors: [A, B] }), 5)!;
     expect(s).toEqual([
@@ -92,5 +107,19 @@ describe('paint in exports', () => {
   it('old project files get default paint', () => {
     const d = parseDesign(JSON.stringify({ design: { pitch: 30 } }));
     expect(d.paint.mode).toBe('natural');
+    expect(d.paint.splitSides).toBe(false);
+    expect(d.paint.sideColors).toHaveLength(2);
+  });
+
+  it('two swatches per strip and a schedule when the sides differ', () => {
+    const d = defaultDesign();
+    d.paint = P({ mode: 'solid', colors: [A], target: 'sides', splitSides: true, sideColors: [A, B] });
+    const plan = buildCutPlan(d);
+    const t = buildTemplate(d, plan, { fills: false, kerfLines: false });
+    const text = t.prims.filter((p) => p.k === 'text').map((p) => (p as { text: string }).text).join('\n');
+    expect(text).toContain('Left face: all strips');
+    expect(text).toContain('Right face: all strips');
+    const rows = Math.max(2, Math.round(plan.layout.sheetLength / 180));
+    expect(t.prims.filter((p) => p.k === 'swatch')).toHaveLength(plan.strips.length * rows * 2 + 2); // + the two schedule entries
   });
 });

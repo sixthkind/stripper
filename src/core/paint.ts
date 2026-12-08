@@ -81,11 +81,25 @@ export function variesAlongStrip(p: Paint): boolean {
 }
 
 /**
- * Paint colour for strip i of n at position v (0 = bottom, 1 = top) along it,
- * or null for unpainted (natural wood).
+ * The two side-face colours when the faces are painted separately, or null when the
+ * scheme paints both faces the same. `target` is checked by the caller.
  */
-export function paintAt(p: Paint, i: number, n: number, v: number): string | null {
+export function sideColours(p: Paint): [string, string] | null {
+  if (p.mode === 'natural' || !p.splitSides) return null;
+  const cols = p.sideColors?.length ? p.sideColors : p.colors;
+  const first = cols[0] ?? '#ffffff';
+  return [first, cols[1] ?? first];
+}
+
+/**
+ * Paint colour for strip i of n at position v (0 = bottom, 1 = top) along it,
+ * or null for unpainted (natural wood). Pass `side` (0 or 1) for a side face when
+ * the two faces are painted separately.
+ */
+export function paintAt(p: Paint, i: number, n: number, v: number, side?: number): string | null {
   const cols = p.colors.length ? p.colors : ['#ffffff'];
+  const sides = side !== undefined ? sideColours(p) : null;
+  if (sides) return sides[Math.abs(Math.round(side ?? 0)) % 2];
   const band = Math.max(1, Math.round(p.band));
   const b = Math.floor(i / band);
   switch (p.mode) {

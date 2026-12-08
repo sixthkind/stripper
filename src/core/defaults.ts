@@ -18,6 +18,8 @@ export function defaultPaint(): Paint {
   return {
     mode: 'natural',
     colors: ['#1f3b57', '#e8b04a', '#c8553d'],
+    splitSides: false,
+    sideColors: ['#1f3b57', '#e8b04a'],
     target: 'front',
     direction: 'across',
     steps: 0,

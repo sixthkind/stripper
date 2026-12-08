@@ -1,5 +1,5 @@
 import type { CutPlan, Design } from '../core/types';
-import { formatRanges, paintAt, paintSchedule, TARGET_LABEL } from '../core/paint';
+import { formatRanges, paintAt, paintSchedule, sideColours, TARGET_LABEL } from '../core/paint';
 
 /**
  * Template drawing primitives in sheet millimetres with y pointing DOWN
@@ -49,6 +49,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   const n = strips.length;
   const paint = d.paint;
   const painted = paint.mode !== 'natural';
+  const splitSides = paint.target !== 'front' ? sideColours(paint) : null;
 
   prims.push({
     k: 'poly',
@@ -67,7 +68,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
       const pts: [number, number][] = [];
       s.front.forEach((x, j) => pts.push([r2(x), Y(ys[j])]));
       for (let j = s.back.length - 1; j >= 0; j--) pts.push([r2(s.back[j]), Y(ys[j])]);
-      const fill = painted ? paintAt(paint, s.index, n, 0.5) ?? undefined : undefined;
+      const fill = painted ? (paint.target === 'sides' && splitSides ? splitSides[0] : paintAt(paint, s.index, n, 0.5)) ?? undefined : undefined;
       prims.push({ k: 'poly', cls: 'strip', closed: true, pts, strip: s.index, fill });
     }
   }
@@ -107,11 +108,16 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
       prims.push({ k: 'text', cls: 'label', x: r2(cx), y: r2(cy + size * 0.35), size, text, anchor: 'middle' });
       if (painted) {
         // Paint swatch to the right of the number (colour at this height on the strip).
+        const digits = text.length;
+        const sw = size * 0.7;
+        const sx = cx + size * 0.35 * digits + size * 0.2;
         const hex = paintAt(paint, s.index, n, L > 0 ? ys[j] / L : 0);
-        if (hex) {
-          const digits = text.length;
-          const sw = size * 0.7;
-          prims.push({ k: 'swatch', x: r2(cx + size * 0.35 * digits + size * 0.2), y: r2(cy - sw / 2), size: r2(sw), fill: hex });
+        if (paint.target === 'sides' && splitSides) {
+          // Two swatches: left face, then right face.
+          prims.push({ k: 'swatch', x: r2(sx), y: r2(cy - sw / 2), size: r2(sw), fill: splitSides[0] });
+          prims.push({ k: 'swatch', x: r2(sx + sw + size * 0.15), y: r2(cy - sw / 2), size: r2(sw), fill: splitSides[1] });
+        } else if (hex) {
+          prims.push({ k: 'swatch', x: r2(sx), y: r2(cy - sw / 2), size: r2(sw), fill: hex });
         }
       }
       // Chevron "<" towards the front edge, placed left of the number.
@@ -178,13 +184,22 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
       prims.push({ k: 'text', cls: 'note', x: 7, y, size: 4, text, anchor: 'start' });
       y += lineH;
     };
+    const sideEntries = () => {
+      if (!splitSides) return;
+      head('Side faces (different colour each side):');
+      entry(splitSides[0], 'Left face: all strips');
+      entry(splitSides[1], 'Right face: all strips');
+    };
     const smoothGradient = paint.mode === 'gradient' && Math.round(paint.steps) < 2;
     const schedule = smoothGradient ? null : paintSchedule(paint, n);
-    if (schedule) {
+    if (paint.target === 'sides' && splitSides) {
+      sideEntries();
+    } else if (schedule) {
       head(`Colour schedule (${TARGET_LABEL[paint.target]}, ${finish}):`);
       const MAX = 16;
       schedule.slice(0, MAX).forEach((e) => entry(e.color, `${e.color.toUpperCase()}: strips ${formatRanges(e.strips)}`));
       if (schedule.length > MAX) head(`…and ${schedule.length - MAX} more colours (see swatches on each strip).`);
+      sideEntries();
     } else {
       const where =
         paint.direction === 'across'
@@ -194,6 +209,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
             : 'diagonally: across the strips and along each one';
       head(`Gradient ${where} (${TARGET_LABEL[paint.target]}, ${finish}). Swatches on each strip show its colour at that height. Stops:`);
       paint.colors.forEach((c, i) => entry(c, `${i + 1}. ${c.toUpperCase()}`));
+      sideEntries();
     }
     bottom = y;
   }

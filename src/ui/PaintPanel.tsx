@@ -68,6 +68,13 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
     next[i] = hex;
     update({ colors: next });
   };
+  const sideColors = pad(paint.sideColors ?? [], 2).slice(0, 2);
+  const setSideColor = (i: number, hex: string) => {
+    const next = [...sideColors];
+    next[i] = hex;
+    update({ sideColors: next });
+  };
+  const faceNames = grid ? ['Face A', 'Face B'] : ['Left face', 'Right face'];
 
   return (
     <>
@@ -191,6 +198,32 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
           />
           {!grid && paint.target === 'sides' && gap === 0 && (
             <p className="hint">Side faces are glued together unless you add a gap between strips. Without one, the colour only shows at the outer edges.</p>
+          )}
+          {paint.target !== 'front' && (
+            <>
+              <label className="check" title="Paint the two faces in different colours instead of one colour on both">
+                <input type="checkbox" checked={paint.splitSides} onChange={(e) => update({ splitSides: e.target.checked })} />
+                Different colour on each {grid ? 'rib face' : 'side face'}
+              </label>
+              {paint.splitSides && (
+                <>
+                  <div className="row">
+                    {faceNames.map((label, i) => (
+                      <label key={label} className="field">
+                        <span className="field-label">{label}</span>
+                        <input type="color" value={sideColors[i]} onChange={(e) => setSideColor(i, e.target.value)} title={sideColors[i]} />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="hint">
+                    {grid
+                      ? 'One broad face of every rib gets the first colour, the other face the second.'
+                      : 'All left faces get the first colour, all right faces the second.'}{' '}
+                    This replaces the scheme on those faces{paint.target === 'all' ? '; the other surfaces keep it' : ''}.
+                  </p>
+                </>
+              )}
+            </>
           )}
           <div className="row">
             <Segmented<PaintFinish>

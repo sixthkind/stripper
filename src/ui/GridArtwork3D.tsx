@@ -96,9 +96,16 @@ export function paintColours(geo: THREE.BufferGeometry, rib: GridRib, counts: { 
       return v;
     };
     const varies = variesAlongStrip(paint);
-    const flat = ribPaintAt(paint, rib.set, rib.index, counts, 0.5);
+    // The two broad faces are the extrusion caps, with normals along the rib's thickness.
+    // Side 0 is the face on the +normal side of the rib line.
+    const nx = -rib.dir[1];
+    const ny = rib.dir[0];
+    const normals = geo.attributes.normal;
     for (let i = 0; i < n; i++) {
-      const hex = varies ? ribPaintAt(paint, rib.set, rib.index, counts, Math.min(1, Math.max(0, geo.attributes.position.getY(i) / Math.max(1, H)))) : flat;
+      const dot = normals.getX(i) * nx + normals.getY(i) * ny;
+      const side = Math.abs(dot) > 0.9 ? (dot > 0 ? 0 : 1) : undefined;
+      const v = Math.min(1, Math.max(0, geo.attributes.position.getY(i) / Math.max(1, H)));
+      const hex = varies ? ribPaintAt(paint, rib.set, rib.index, counts, v, side) : ribPaintAt(paint, rib.set, rib.index, counts, 0.5, side);
       if (hex) col.set(rgb(hex), i * 3);
     }
   }

@@ -5,6 +5,17 @@ import { assemble } from '../core/assembly';
 import { buildStripGeometry } from './stripGeometry';
 
 describe('strip geometry', () => {
+  it('passes a side index for the two glue faces', () => {
+    const d = defaultDesign();
+    const asm = assemble(buildCutPlan(d), 'sheet');
+    const sides = new Set<string>();
+    buildStripGeometry(asm.strips[0], asm.ys, (face, _y, side) => {
+      if (face === 'side') sides.add(String(side));
+      return [1, 1, 1];
+    });
+    expect([...sides].sort()).toEqual(['0', '1']);
+  });
+
   for (const alignment of ['back', 'front', 'center', 'sheet'] as const) {
     it(`triangles wind outward (${alignment})`, () => {
       const d = defaultDesign();

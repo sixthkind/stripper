@@ -28,6 +28,10 @@ export interface Paint {
   mode: PaintMode;
   /** Colours as #rrggbb. solid: [0]; alternate: [0],[1]; gradient: stops; palette/random: the set. */
   colors: string[];
+  /** Paint the two side faces (strips) or broad faces (ribs) in different colours. */
+  splitSides: boolean;
+  /** Side-face colours when `splitSides` is on: [first face, second face]. */
+  sideColors: string[];
   target: PaintTarget;
   direction: GradientDirection;
   /** Quantise gradients into this many bands (0 = smooth). Handy for mixing discrete batches. */

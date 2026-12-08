@@ -84,7 +84,7 @@ Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular h
   - palette repeat
   - random from a palette, with no two neighbours alike.
 
-  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. There are starter palettes. The template puts a colour swatch on each strip and lists which strips get which colour, so you can paint in batches.
+  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. When painting side faces you can give the two faces different colours; grid ribs get the same choice for their two broad faces. There are starter palettes. The template puts a colour swatch on each strip and lists which strips (and faces) get which colour, so you can paint in batches.
 - **Wood types**: maple (lightest), birch ply, pine, oak, cherry, walnut or wenge (darkest), for the strips and the backplate. Each sets the colour of the face veneer, the plywood layers and the grain. The strips' wood also shows through a stain.
 - **Backplate**: an optional board behind the piece, with a set thickness and border. Its surface can be wood (any of the wood types) or painted (colour plus matte/satin/gloss finish). It shows in the 3D view, and its cut size appears in the panel and on the cutting template. With *Rest on back*, the strips' contact points sit exactly on the board.
 - **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.

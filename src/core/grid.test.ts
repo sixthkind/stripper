@@ -289,6 +289,28 @@ describe('egg-crate grid', () => {
       expect(ribPaintAt(up, 'rows', 0, counts, 0)).not.toBe(ribPaintAt(up, 'rows', 0, counts, 1));
     });
 
+    it('can paint the two broad faces different colours', () => {
+      const p = paint({ mode: 'bySet', colors: ['#ff0000', '#0000ff'], splitSides: true, sideColors: ['#00ff00', '#eeeeee'] });
+      expect(ribPaintAt(p, 'rows', 0, counts, 0.2, 0)).toBe('#00ff00');
+      expect(ribPaintAt(p, 'rows', 0, counts, 0.2, 1)).toBe('#eeeeee');
+      expect(ribPaintAt(p, 'rows', 0, counts, 0.2)).toBe('#ff0000');
+    });
+
+    it('colours the two broad faces separately in 3D', () => {
+      const p = buildGridPlan(grid());
+      const rib = p.rows[0];
+      const geo = buildRibGeometry(rib, p.thickness);
+      paintColours(geo, rib, { rows: p.rows.length, cols: p.cols.length }, p.height, paint({ mode: 'solid', colors: ['#ff0000'], splitSides: true, sideColors: ['#00ff00', '#0000ff'] }));
+      const nrm = geo.attributes.normal;
+      const col = geo.attributes.color;
+      const faces = new Set<string>();
+      for (let i = 0; i < nrm.count; i++) {
+        const dot = nrm.getX(i) * -rib.dir[1] + nrm.getY(i) * rib.dir[0];
+        if (Math.abs(dot) > 0.9) faces.add(`${col.getX(i)},${col.getY(i)},${col.getZ(i)}`);
+      }
+      expect(faces.size).toBe(2);
+    });
+
     it('lists which ribs get which colour, except for gradients along the ribs', () => {
       const p = buildGridPlan(grid());
       const s = ribSchedule(paint({ mode: 'bySet', colors: ['#ff0000', '#0000ff'] }), p);
@@ -323,6 +345,17 @@ describe('egg-crate grid', () => {
       expect(text).toMatch(/Paint \(stain/);
       expect(text).toContain('#C8553D: ribs H1');
       expect(text).toMatch(/^[\x20-\x7e×\n]*$/); // Latin-1 safe for the PDF
+    });
+
+    it('the template shows both broad-face colours and says which is which', () => {
+      const g = grid({ paint: paint({ mode: 'solid', colors: ['#ff0000'], target: 'sides', splitSides: true, sideColors: ['#00ff00', '#0000ff'] }) });
+      const p = buildGridPlan(g);
+      const t = buildGridTemplate(g, p, nestGrid(p, g), 'mm', { fills: false });
+      expect(t.prims.filter((x) => x.k === 'swatch')).toHaveLength((p.rows.length + p.cols.length) * 2);
+      const text = t.prims.filter((x) => x.k === 'text').map((x) => (x as { text: string }).text).join('\n');
+      expect(text).toContain('#00FF00: face A of every rib');
+      expect(text).toContain('#0000FF: face B of every rib');
+      expect(text).toMatch(/^[\x20-\x7e×\n]*$/);
     });
   });
 
