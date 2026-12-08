@@ -98,6 +98,33 @@ export function supportStock(d: Design): StockInfo {
   return { kind: 'sheet', thickness: d.sheet.thickness, sheet: { width: d.sheet.width, height: d.sheet.length }, name: 'the strips\' sheet' };
 }
 
+/**
+ * How the strips are held. 'screw': glued and screwed straight onto a board from behind (the
+ * board template with drill points). 'rails' / 'supports': the strips sit in slotted rails or
+ * profiled supports, which are fixed instead, so no drill points are needed. Spacer bars are
+ * separate and go with any method.
+ */
+export type MountingMethod = 'screw' | 'rails' | 'supports';
+
+export function mountingMethod(m: Design['mounting']): MountingMethod {
+  return m.supports.enabled ? 'supports' : m.rails.enabled ? 'rails' : 'screw';
+}
+
+/** The mounting patch that selects `method` (rails and supports are exclusive). */
+export function withMountingMethod(m: Design['mounting'], method: MountingMethod): Design['mounting'] {
+  return {
+    ...m,
+    rails: { ...m.rails, enabled: method === 'rails' },
+    supports: { ...m.supports, enabled: method === 'supports' },
+  };
+}
+
+/** Which mounting drawings apply: the board's drill template and/or the parts cutting sheet. */
+export function mountingSheets(d: Design): { board: boolean; parts: boolean } {
+  const m = d.mounting;
+  return { board: mountingMethod(m) === 'screw', parts: m.spacers || m.rails.enabled || m.supports.enabled };
+}
+
 /** Height of the back band (bars and rails), mm. */
 export function bandHeight(d: Design): number {
   return Math.max(1, Math.round(d.mounting.layers)) * d.sheet.thickness;

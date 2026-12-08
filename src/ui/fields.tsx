@@ -76,17 +76,25 @@ export function Select<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  /** Options with a `group` are listed under that heading, after the ungrouped ones. */
+  options: { value: T; label: string; group?: string }[];
   onChange: (v: T) => void;
 }) {
+  const opt = (o: { value: T; label: string }) => (
+    <option key={o.value} value={o.value}>
+      {o.label}
+    </option>
+  );
+  const groups = [...new Set(options.flatMap((o) => (o.group ? [o.group] : [])))];
   return (
     <label className="field">
       <span className="field-label">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
+        {options.filter((o) => !o.group).map(opt)}
+        {groups.map((g) => (
+          <optgroup key={g} label={g}>
+            {options.filter((o) => o.group === g).map(opt)}
+          </optgroup>
         ))}
       </select>
     </label>

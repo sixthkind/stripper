@@ -26,7 +26,12 @@ export function parseDesign(text: string): Design {
     mounting: {
       ...base.mounting,
       ...(src.mounting ?? {}),
-      rails: { ...base.mounting.rails, ...(src.mounting?.rails ?? {}) },
+      rails: {
+        ...base.mounting.rails,
+        ...(src.mounting?.rails ?? {}),
+        // Rails and supports are now one choice; older files with both keep the supports.
+        ...(src.mounting?.supports?.enabled ? { enabled: false } : {}),
+      },
       supports: {
         ...base.mounting.supports,
         ...(src.mounting?.supports ?? {}),

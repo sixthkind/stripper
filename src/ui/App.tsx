@@ -4,7 +4,7 @@ import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
 import { validate, validateAssembly } from '../core/validate';
 import { plateBox } from '../core/backplate';
-import { buildSupports, mountingBounds, railBoxes, spacerBoxes, validateMounting } from '../core/mounting';
+import { buildSupports, mountingBounds, mountingSheets, railBoxes, spacerBoxes, validateMounting } from '../core/mounting';
 import { buildPartsTemplate } from '../export/mountingParts';
 import { WOODS } from '../core/wood';
 import { buildTemplate } from '../export/template';
@@ -71,6 +71,9 @@ function StripApp() {
   const [paper, setPaper] = useState<PaperSize>('a4');
   const [preview, setPreview] = useState<'template' | 'guide' | 'mounting' | 'parts' | 'outline' | null>(null);
   const [mirrored, setMirrored] = useState(false);
+  // The Mounting view shows the board's drill template, the parts sheet, or (screwing with
+  // spacer bars) either one, picked here.
+  const [mountPick, setMountPick] = useState<'board' | 'parts'>('board');
   const [orientation, setOrientation] = useState<PageOrientation>('auto');
   const [splitRatio, setSplitRatio] = useState(0.5);
   const [splitDirection, setSplitDirection] = useState<'rows' | 'cols'>('rows');
@@ -136,9 +139,11 @@ function StripApp() {
       ),
     [design, plan, assembly],
   );
+  const sheets = mountingSheets(design);
+  const mountSheet: 'board' | 'parts' = sheets.board && sheets.parts ? mountPick : sheets.board ? 'board' : 'parts';
   const screenMounting = useMemo(
-    () => (view === 'mounting' ? buildMountingTemplate(design, plan, assembly, { mirrored, fills: true }) : null),
-    [view, design, plan, assembly, mirrored],
+    () => (view === 'mounting' && mountSheet === 'board' ? buildMountingTemplate(design, plan, assembly, { mirrored, fills: true }) : null),
+    [view, mountSheet, design, plan, assembly, mirrored],
   );
   const buildMountingPdf = useCallback(
     (p: PaperSize, or: PageOrientation) =>
@@ -151,8 +156,8 @@ function StripApp() {
     [design, plan, assembly, mirrored],
   );
   const screenParts = useMemo(
-    () => (view === 'parts' ? buildPartsTemplate(design, assembly, { fills: true }) : null),
-    [view, design, assembly],
+    () => (view === 'mounting' && mountSheet === 'parts' ? buildPartsTemplate(design, assembly, { fills: true }) : null),
+    [view, mountSheet, design, assembly],
   );
   const buildPartsPdf = useCallback(
     (p: PaperSize, or: PageOrientation) =>
@@ -255,7 +260,6 @@ function StripApp() {
             { value: 'split', label: 'Split' },
             { value: 'guide', label: 'Alignment' },
             { value: 'mounting', label: 'Mounting' },
-            { value: 'parts', label: 'Parts' },
             ...(outlineSheet ? [{ value: 'outline' as const, label: 'Outline' }] : []),
             { value: 'room', label: 'Preview' },
           ]}
@@ -276,18 +280,26 @@ function StripApp() {
           <button onClick={exportGuideSvg} title="Alignment guide as a true-scale SVG">
             Alignment SVG
           </button>
-          <button onClick={() => setPreview('mounting')} title="Preview the 1:1 board template: strip footprints and glue + screw points">
-            Mounting PDF
-          </button>
-          <button onClick={() => setPreview('parts')} title="Preview the cutting sheets for the spacer bars and rails">
-            Parts PDF
-          </button>
-          <button onClick={exportPartsSvg} title="Spacer bar and rail sheets as a true-scale SVG">
-            Parts SVG
-          </button>
-          <button onClick={exportMountingSvg} title="Mounting template as a true-scale SVG">
-            Mounting SVG
-          </button>
+          {sheets.board && (
+            <>
+              <button onClick={() => setPreview('mounting')} title="Preview the 1:1 board template: strip footprints and glue + screw points">
+                Mounting board PDF
+              </button>
+              <button onClick={exportMountingSvg} title="Mounting board template as a true-scale SVG">
+                Mounting board SVG
+              </button>
+            </>
+          )}
+          {sheets.parts && (
+            <>
+              <button onClick={() => setPreview('parts')} title="Preview the cutting sheets for the spacer bars, rails and supports">
+                Mounting parts PDF
+              </button>
+              <button onClick={exportPartsSvg} title="Spacer bar, rail and support sheets as a true-scale SVG">
+                Mounting parts SVG
+              </button>
+            </>
+          )}
           {outlineSheet && (
             <>
               <button onClick={() => setPreview('outline')} title="Full-size outline to glue up on and trace for trimming">
@@ -365,32 +377,50 @@ function StripApp() {
             caption={`Glue guide: ${assembly.strips.length} strip ends, ${(assembly.bounds.max[2] - assembly.bounds.min[2]).toFixed(0)} mm deep`}
           />
         )}
-        {view === 'parts' && screenParts && (
-          <TemplateView
-            drawing={screenParts}
-            hoverStrip={hoverStrip}
-            onHover={setHoverStrip}
-            caption="Mounting parts: spacer bars, rails and supports, cut from the strips' plywood"
-          />
-        )}
         {view === 'outline' && screenOutline && (
           <TemplateView drawing={screenOutline} hoverStrip={null} onHover={() => {}} caption="Outline sheet: glue the strips up on this, then trace and cut the red line" />
         )}
-        {view === 'mounting' && screenMounting && (
+        {view === 'mounting' && (
           <div className="stack">
-            <div className="hud">{mirrorToggle}</div>
-            <TemplateView
-              drawing={screenMounting}
-              hoverStrip={hoverStrip}
-              onHover={setHoverStrip}
-              caption={`Mounting board ${screenMounting.width.toFixed(0)} × ${screenMounting.height.toFixed(0)} mm${design.backplate.enabled ? '' : ' (no backplate set)'}`}
-            />
+            {sheets.board && (
+              <div className="hud">
+                {sheets.parts && (
+                  <Segmented<'board' | 'parts'>
+                    value={mountSheet}
+                    onChange={setMountPick}
+                    options={[
+                      { value: 'board', label: 'Board & drill points' },
+                      { value: 'parts', label: 'Spacer bars' },
+                    ]}
+                  />
+                )}
+                {mountSheet === 'board' && mirrorToggle}
+              </div>
+            )}
+            {screenMounting && (
+              <TemplateView
+                drawing={screenMounting}
+                hoverStrip={hoverStrip}
+                onHover={setHoverStrip}
+                caption={`Mounting board ${screenMounting.width.toFixed(0)} × ${screenMounting.height.toFixed(0)} mm${design.backplate.enabled ? '' : ' (no backplate set)'}${
+                  design.alignment === 'sheet' && !design.restOnBack ? ': turn on Rest on back (Mounts tab) to drill at the strips\' contact points' : ''
+                }`}
+              />
+            )}
+            {screenParts && (
+              <TemplateView
+                drawing={screenParts}
+                hoverStrip={hoverStrip}
+                onHover={setHoverStrip}
+                caption={`Mounting parts: ${[design.mounting.spacers && 'spacer bars', design.mounting.rails.enabled && 'rails', design.mounting.supports.enabled && 'supports'].filter(Boolean).join(', ')}. Change the method in the Mounts tab.`}
+              />
+            )}
           </div>
         )}
       </main>
       {preview && (
         <PdfPreview
-          title={preview === 'outline' ? 'Outline sheet' : preview === 'template' ? 'Cutting template' : preview === 'guide' ? 'Glue guide' : preview === 'parts' ? 'Spacer bars and rails' : 'Mounting template'}
+          title={preview === 'outline' ? 'Outline sheet' : preview === 'template' ? 'Cutting template' : preview === 'guide' ? 'Glue guide' : preview === 'parts' ? 'Mounting parts' : 'Mounting template'}
           build={preview === 'outline' ? buildOutlinePdf : preview === 'template' ? buildTemplatePdf : preview === 'guide' ? buildGuidePdf : preview === 'parts' ? buildPartsPdf : buildMountingPdf}
           extra={preview === 'mounting' ? mirrorToggle : undefined}
           filename={(p) =>

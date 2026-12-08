@@ -13,7 +13,23 @@ export type Units = 'mm' | 'in';
 export type DimMode = 'sheet' | 'finished';
 export type Alignment = 'back' | 'front' | 'center' | 'sheet';
 export type PatternKind = 'preset' | 'keyframes' | 'heightmap' | 'model';
-export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'noise' | 'chirp' | 'diamond';
+export type PresetName =
+  | 'wave'
+  | 'standing'
+  | 'ripple'
+  | 'perlin'
+  | 'flow'
+  | 'noise'
+  | 'chirp'
+  | 'diamond'
+  | 'dunes'
+  | 'ridges'
+  | 'terraces'
+  | 'pebbles'
+  | 'spiral'
+  | 'interference'
+  | 'raindrops'
+  | 'chevron';
 
 import type { WoodType } from './wood';
 
@@ -124,6 +140,8 @@ export interface PresetParams {
   roughness: number;
   /** Domain-warp strength: bends the noise into swirling, flowing shapes. */
   warp: number;
+  /** Whole-number count: terrace levels, raindrops, chevrons across. */
+  count: number;
   /** Taper the displacement towards the outer strips (sin envelope). */
   taper: boolean;
 }

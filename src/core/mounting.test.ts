@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultDesign } from './defaults';
 import { buildCutPlan } from './cuts';
 import { assemble } from './assembly';
-import { bandHeight, buildMountingParts, buildSupports, MIN_GROOVE, MIN_WEB, supportStock, glueCoverage, mountingBounds, railBoxes, reliefFloor, spacerBoxes, validateMounting } from './mounting';
+import { bandHeight, buildMountingParts, mountingMethod, mountingSheets, withMountingMethod, buildSupports, MIN_GROOVE, MIN_WEB, supportStock, glueCoverage, mountingBounds, railBoxes, reliefFloor, spacerBoxes, validateMounting } from './mounting';
 import { parseDesign } from '../export/project';
 import { buildPartsTemplate } from '../export/mountingParts';
 import { templateToSvg } from '../export/svg';
@@ -271,5 +271,33 @@ describe('project files and template', () => {
     expect(notes).toContain('Glue-up');
     expect(templateToSvg(t, { trueScale: true })).toContain('<svg');
     expect(buildTiledPdf(t, { paper: 'a4', margin: 10, overlap: 10, orientation: 'auto' }, 'Parts')).toBeTruthy();
+  });
+});
+
+describe('mounting method', () => {
+  it('picks one method; rails and supports exclude each other and the drill template', () => {
+    const { d } = setup();
+    expect(mountingMethod(d.mounting)).toBe('screw');
+    const rails = withMountingMethod(d.mounting, 'rails');
+    expect(mountingMethod(rails)).toBe('rails');
+    const sup = withMountingMethod(rails, 'supports');
+    expect(sup.rails.enabled).toBe(false);
+    expect(mountingMethod(sup)).toBe('supports');
+    expect(mountingSheets({ ...d, mounting: sup })).toEqual({ board: false, parts: true });
+    const screw = withMountingMethod(sup, 'screw');
+    expect(mountingSheets({ ...d, mounting: { ...screw, spacers: false } })).toEqual({ board: true, parts: false });
+    // Spacer bars go with screwing, so both drawings apply.
+    expect(mountingSheets({ ...d, mounting: { ...screw, spacers: true } })).toEqual({ board: true, parts: true });
+  });
+});
+
+describe('mounting method in old saves', () => {
+  it('keeps supports when a file had both rails and supports on', () => {
+    const d = defaultDesign();
+    d.mounting.rails.enabled = true;
+    d.mounting.supports.enabled = true;
+    const back = parseDesign(JSON.stringify(d));
+    expect(back.mounting.rails.enabled).toBe(false);
+    expect(mountingMethod(back.mounting)).toBe('supports');
   });
 });

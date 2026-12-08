@@ -1,6 +1,6 @@
 import { useStore } from '../state/store';
 import type { Assembly } from '../core/assembly';
-import { bandHeight, buildMountingParts, buildSupports, reliefFloor } from '../core/mounting';
+import { bandHeight, buildMountingParts, buildSupports, mountingMethod, reliefFloor, withMountingMethod, type MountingMethod } from '../core/mounting';
 import type { Design, SupportStock } from '../core/types';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
 import { Group, Sub } from './Section';
@@ -14,7 +14,13 @@ const PLANKS = [
   { value: '2x4', label: '2x4 (38 × 89 mm)', thickness: 38, width: 89 },
 ] as const;
 
-/** How the strips are held at their spacing: spacer bars in the gaps and/or comb rails at the ends. */
+const METHOD_HINT: Record<MountingMethod, string> = {
+  screw: 'Glue each strip to a board and screw it from behind. The Mounting view shows the board with its drill points.',
+  rails: 'The strip ends sit in slotted rails at the top and bottom; fix the rails to the wall or board. No drill points in the strips.',
+  supports: 'Two cross pieces on edge follow the strip backs, with a groove for each strip. Suits curved backs. No drill points in the strips.',
+};
+
+/** How the strips are held: screwed to a board, in slotted rails or on profiled supports, plus optional spacer bars. */
 export function MountingPanel({ assembly }: { assembly: Assembly }) {
   const d = useStore((s) => s.design);
   const update = useStore((s) => s.update);
@@ -33,18 +39,34 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
   );
   const plankPreset = PLANKS.find((p) => p.thickness === m.supports.plank.thickness && p.width === m.supports.plank.width)?.value ?? 'custom';
 
+  const method = mountingMethod(m);
+
   return (
     <>
-      <label className="check">
-        <input type="checkbox" checked={m.spacers} onChange={(e) => set({ spacers: e.target.checked })} />
-        Spacer bars in the gaps
-      </label>
-      {m.spacers && <Group>{bandField}</Group>}
-      <label className="check">
-        <input type="checkbox" checked={m.rails.enabled} onChange={(e) => setRails({ enabled: e.target.checked })} />
-        Slotted rails at the top and bottom
-      </label>
-      {m.rails.enabled && (
+      <span className="field-label">How the strips are held</span>
+      <Segmented<MountingMethod>
+        value={method}
+        onChange={(v) => update({ mounting: withMountingMethod(m, v) })}
+        options={[
+          { value: 'screw', label: 'Screw to board' },
+          { value: 'rails', label: 'Rails' },
+          { value: 'supports', label: 'Supports' },
+        ]}
+      />
+      <p className="hint">{METHOD_HINT[method]}</p>
+      {method === 'screw' &&
+        (d.alignment === 'sheet' ? (
+          <label className="check" title="Tilts each strip into the pose it settles in when laid back-down on a flat board, so every strip touches the board at two points. The drill points sit at those contacts. Same setting as Shape > Rest on back.">
+            <input type="checkbox" checked={d.restOnBack} onChange={(e) => update({ restOnBack: e.target.checked })} />
+            Rest on back (drill at the contact points)
+          </label>
+        ) : (
+          <p className="hint">{d.alignment === 'back' ? 'The flat backs sit on the board; drill points are at ¼ and ¾ of each strip.' : 'The backs are not flat, so the strips need shims under them. Flat back alignment suits board mounting best.'}</p>
+        ))}
+      {method === 'screw' && d.alignment === 'sheet' && !d.restOnBack && (
+        <p className="hint">Without Rest on back the strip backs follow the cut pattern and most strips rock on the board; the template then marks shims.</p>
+      )}
+      {method === 'rails' && (
         <Group>
           {!m.spacers && bandField}
           {d.alignment !== 'back' && <p className="hint">Rails suit Flat back alignment. For curved backs, use profiled supports.</p>}
@@ -56,11 +78,7 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
           </Sub>
         </Group>
       )}
-      <label className="check">
-        <input type="checkbox" checked={m.supports.enabled} onChange={(e) => setSupports({ enabled: e.target.checked })} />
-        Profiled supports (follow the strip backs)
-      </label>
-      {m.supports.enabled && (
+      {method === 'supports' && (
         <Group>
           <NumberField label="Support distance from ends" value={m.supports.inset} min={10} max={300} step={1} slider length units={units} onChange={(inset) => setSupports({ inset })} />
           <NumberField label="Groove depth" value={m.supports.grooveDepth} min={2} max={40} step={1} slider length units={units} onChange={(grooveDepth) => setSupports({ grooveDepth })} hint="Teeth stop short of the strip fronts, so they never show" />
@@ -112,6 +130,11 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
           </Sub>
         </Group>
       )}
+      <label className="check">
+        <input type="checkbox" checked={m.spacers} onChange={(e) => set({ spacers: e.target.checked })} />
+        Spacer bars in the gaps
+      </label>
+      {m.spacers && <Group>{bandField}</Group>}
       {mp && (
         <dl className="derived">
           {mp.barWidth && (
