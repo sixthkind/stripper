@@ -1,5 +1,5 @@
 import { defaultDesign } from '../core/defaults';
-import type { Design } from '../core/types';
+import type { Design, PatternConfig } from '../core/types';
 import { migratePaint } from '../core/paint';
 
 const VERSION = 1;
@@ -39,36 +39,40 @@ export function parseDesign(text: string): Design {
       ...(src.grid ?? {}),
       sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
       paint: { ...base.grid.paint, ...migratePaint(src.grid?.paint ?? {}) },
-      pattern: {
-        ...base.grid.pattern,
-        ...(src.grid?.pattern ?? {}),
-        params: { ...base.grid.pattern.params, ...(src.grid?.pattern?.params ?? {}) },
-      },
+      pattern: mergePattern(base.grid.pattern, src.grid?.pattern),
     },
     tri: {
       ...base.tri,
       ...(src.tri ?? {}),
       sheet: { ...base.tri.sheet, ...(src.tri?.sheet ?? {}) },
-      pattern: {
-        ...base.tri.pattern,
-        ...(src.tri?.pattern ?? {}),
-        params: { ...base.tri.pattern.params, ...(src.tri?.pattern?.params ?? {}) },
-      },
+      pattern: mergePattern(base.tri.pattern, src.tri?.pattern),
     },
     hex: {
       ...base.hex,
       ...(src.hex ?? {}),
       sheet: { ...base.hex.sheet, ...(src.hex?.sheet ?? {}) },
-      pattern: {
-        ...base.hex.pattern,
-        ...(src.hex?.pattern ?? {}),
-        params: { ...base.hex.pattern.params, ...(src.hex?.pattern?.params ?? {}) },
-      },
+      pattern: mergePattern(base.hex.pattern, src.hex?.pattern),
     },
-    pattern: {
-      ...base.pattern,
-      ...(src.pattern ?? {}),
-      params: { ...base.pattern.params, ...(src.pattern?.params ?? {}) },
+    pattern: mergePattern(base.pattern, src.pattern),
+  };
+}
+
+/**
+ * Fill a saved pattern from defaults. Files from before logo support have no `image`; an
+ * image pattern in them was read as grayscale, so keep that.
+ */
+function mergePattern(base: PatternConfig, src: Partial<PatternConfig> | undefined): PatternConfig {
+  const s = (src ?? {}) as Partial<PatternConfig>;
+  const img: Partial<PatternConfig['image']> = s.image ?? (s.kind === 'heightmap' ? { mode: 'grayscale' } : {});
+  return {
+    ...base,
+    ...s,
+    params: { ...base.params, ...(s.params ?? {}) },
+    image: {
+      ...base.image,
+      ...img,
+      outline: { ...base.image.outline, ...(img.outline ?? {}) },
+      waves: { ...base.image.waves, ...(img.waves ?? {}) },
     },
   };
 }

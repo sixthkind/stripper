@@ -1,4 +1,5 @@
 import type { CutPlan, Design } from '../core/types';
+import { piecePoly } from '../core/pieceNest';
 import { formatRanges, paintAt, paintSchedule, sideColours, TARGET_LABEL } from '../core/paint';
 
 /**
@@ -45,6 +46,9 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   const W = Math.max(layout.sheetWidth, layout.requiredSheetWidth);
   const L = layout.sheetLength;
   const Y = (y: number) => r2(L - y);
+  // Cut-short strips (shape / through-outline): only the kept pieces, packed onto the sheet.
+  const nest = plan.nest;
+  const SH = nest && d.dimMode === 'finished' ? Math.max(1, nest.length) : L;
   const prims: Prim[] = [];
   const n = strips.length;
   const paint = d.paint;
@@ -58,12 +62,33 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     pts: [
       [0, 0],
       [r2(layout.sheetWidth), 0],
-      [r2(layout.sheetWidth), L],
-      [0, L],
+      [r2(layout.sheetWidth), SH],
+      [0, SH],
     ],
   });
 
-  if (opts.fills) {
+  if (nest) {
+    for (const pl of nest.placements) {
+      const pts = piecePoly(plan, pl).map(([x, y]) => [r2(x), r2(y)] as [number, number]);
+      const fill = painted ? (paint.target === 'sides' && splitSides ? splitSides[0] : paintAt(paint, pl.strip, n, 0.5)) ?? undefined : undefined;
+      if (opts.fills) prims.push({ k: 'poly', cls: 'strip', closed: true, pts, strip: pl.strip, fill });
+      prims.push({ k: 'poly', cls: 'cut', closed: true, pts });
+      const cx = r2(pl.x + pl.w / 2);
+      const cy = r2(pl.y + pl.h / 2);
+      const size = Math.max(2.5, Math.min(9, d.pitch * 0.3, pl.w * 0.3));
+      prims.push({ k: 'text', cls: 'label', x: cx, y: r2(cy + size * 0.35), size, text: String(pl.strip + 1), anchor: 'middle' });
+      // Chevron towards the edge that faces FRONT, then the piece length.
+      const ax = cx - size * 0.9;
+      const h = size * 0.35;
+      prims.push({ k: 'poly', cls: 'mark', pts: [[r2(ax), r2(cy - h)], [r2(ax - h), r2(cy)], [r2(ax), r2(cy + h)]] });
+      prims.push({ k: 'text', cls: 'note', x: cx, y: r2(pl.y + 3.5), size: Math.min(3.5, pl.w * 0.3), text: String(Math.round(pl.h)), anchor: 'middle' });
+    }
+    for (const pl of nest.overflow) {
+      prims.push({ k: 'text', cls: 'note', x: 0, y: r2(SH + 4), size: 4, text: `Strip ${pl.strip + 1} piece does not fit the sheet`, anchor: 'start' });
+    }
+  }
+
+  if (opts.fills && !nest) {
     for (const s of strips) {
       const pts: [number, number][] = [];
       s.front.forEach((x, j) => pts.push([r2(x), Y(ys[j])]));
@@ -74,17 +99,17 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   }
 
   // Registration lines: draw across the sheet before cutting so strips line up in height.
-  for (const [f, name] of [
+  for (const [f, name] of nest ? [] : ([
     [0.15, 'A'],
     [0.85, 'B'],
-  ] as const) {
+  ] as const)) {
     const y = r2(L * (1 - f));
     prims.push({ k: 'poly', cls: 'reg', pts: [[0, y], [r2(W), y]] });
     prims.push({ k: 'text', cls: 'note', x: -3, y: y + 1.5, size: 5, text: name, anchor: 'end' });
   }
 
   // Cut lines (skip factory edges, which are the sheet outline).
-  cuts.forEach((c) => {
+  (nest ? [] : cuts).forEach((c) => {
     if (c.kerf === 0) return;
     prims.push({ k: 'poly', cls: 'cut', pts: c.x.map((x, j) => [r2(x), Y(ys[j])]) });
     if (opts.kerfLines) {
@@ -96,7 +121,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
 
   // Labels: strip number plus a chevron pointing at the edge that faces FRONT.
   const rows = Math.max(2, Math.round(L / 180));
-  for (const s of strips) {
+  for (const s of nest ? [] : strips) {
     let minW = Infinity;
     for (let j = 0; j < s.front.length; j++) minW = Math.min(minW, s.back[j] - s.front[j]);
     const size = Math.max(2.5, Math.min(9, d.pitch * 0.3, minW * 0.5));
@@ -135,19 +160,41 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     }
   }
 
+  // Shape / outline images: crosscut each blank to its kept pieces; the rest is waste.
+  const cutTo = !nest && strips.some((s) => s.spans);
+  if (cutTo) {
+    const near = (y: number) => Math.min(ys.length - 1, Math.max(0, Math.round((y / L) * (ys.length - 1))));
+    for (const s of strips) {
+      for (const [a, b] of s.spans ?? []) {
+        for (const e of [a, b]) {
+          if (e <= 0.01 || e >= L - 0.01) continue;
+          const j = near(e);
+          prims.push({ k: 'poly', cls: 'cut', pts: [[r2(s.front[j] - 1), Y(e)], [r2(s.back[j] + 1), Y(e)]] });
+        }
+        const j = near((a + b) / 2);
+        const size = Math.max(2.2, Math.min(4, (s.back[j] - s.front[j]) * 0.35));
+        prims.push({ k: 'text', cls: 'note', x: r2((s.front[j] + s.back[j]) / 2), y: r2(Y(a) - 2), size, text: String(Math.round(b - a)), anchor: 'middle' });
+      }
+      if (!(s.spans ?? []).length) {
+        const j = near(L / 2);
+        prims.push({ k: 'text', cls: 'note', x: r2((s.front[j] + s.back[j]) / 2), y: r2(Y(L / 2)), size: 3, text: 'waste', anchor: 'middle' });
+      }
+    }
+  }
+
   // Annotations below the sheet.
   const unit = d.units === 'in' ? 25.4 : 1;
   const u = d.units;
   const f = (mm: number) => (mm / unit).toFixed(u === 'in' ? 2 : 0) + ' ' + u;
   prims.push({ k: 'text', cls: 'note', x: r2(W / 2), y: -4, size: 6, text: 'TOP', anchor: 'middle' });
-  const base = L + 10;
+  const base = SH + 10;
   prims.push({
     k: 'text',
     cls: 'note',
     x: 0,
     y: base,
     size: 5,
-    text: `Sheet ${f(layout.sheetWidth)} × ${f(L)} × ${f(layout.thickness)} | ${layout.stripCount} strips | kerf ${f(d.kerf)} | finished ${f(layout.finishedWidth)} × ${f(layout.finishedHeight)}`,
+    text: `Sheet ${f(layout.sheetWidth)} × ${f(SH)} × ${f(layout.thickness)} | ${nest ? `${nest.placements.length} pieces from ${new Set(nest.placements.map((p) => p.strip)).size} of ${layout.stripCount} strips (${Math.round((nest.area / Math.max(1, layout.sheetWidth * SH)) * 100)}% of the sheet)` : `${layout.stripCount} strips`} | kerf ${f(d.kerf)} | finished ${f(layout.finishedWidth)} × ${f(layout.finishedHeight)}`,
     anchor: 'start',
   });
   prims.push({
@@ -157,7 +204,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     y: base + 7,
     size: 4,
     text: (opts.plate ? `Backplate: cut ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}). ` : '') +
-      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (${d.mounting.spacers || d.mounting.rails.enabled ? 'spacer bars / rails: see the Parts sheet' : 'spacers'}). ` : '') + (d.alignment !== 'sheet' ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (${d.mounting.spacers || d.mounting.rails.enabled ? 'spacer bars / rails: see the Parts sheet' : 'spacers'}). ` : '') + (nest ? 'Only the pieces that make up the shape are drawn, packed to save wood: cut each along its red outline (the number is its strip, the small figure its length in mm). ' : '') + (d.alignment !== 'sheet' && !nest ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + (cutTo ? 'Crosscut every blank at the short cut lines; the number is the piece length in mm, anything else is waste. ' : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
     anchor: 'start',
   });
   // 100 mm scale bar.
@@ -217,7 +264,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
   return {
     prims,
     width: W,
-    height: L,
-    view: { x: -12, y: -12, w: Math.max(W, 260) + 20, h: Math.max(L + 40, bottom + 6 + 12) },
+    height: SH,
+    view: { x: -12, y: -12, w: Math.max(W, 260) + 20, h: Math.max(SH + 40, bottom + 6 + 12) },
   };
 }

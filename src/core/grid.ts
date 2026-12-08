@@ -1,6 +1,7 @@
-import type { GridDesign, Heightmap } from './types';
+import type { GridDesign } from './types';
 import { presetDisplacement } from './patterns/presets';
-import { demoHeightmap, sampleHeightmap } from './patterns/heightmap';
+import { imageHeight } from './patterns/logo';
+import { presetWaves } from './cuts';
 
 /**
  * Egg-crate grid geometry.
@@ -82,23 +83,17 @@ export interface GridPlan {
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
-let demo: Heightmap | null = null;
-
 /** The relief pattern as a field over the piece, 0..1. */
-export function gridField(g: Pick<GridDesign, 'width' | 'height' | 'thickness' | 'pattern'>): (x: number, y: number) => number {
+export function gridField(g: Pick<GridDesign, 'width' | 'height' | 'thickness' | 'pattern'> & Partial<Pick<GridDesign, 'relief' | 'minRadius'>>): (x: number, y: number) => number {
   const W = Math.max(1, g.width);
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
   const p = g.pattern;
   if (p.kind === 'heightmap') {
-    const hm = p.heightmap ?? (demo ??= demoHeightmap());
-    // The image spans the full width at its own proportions, centred vertically.
-    const imgH = (W * hm.h) / Math.max(1, hm.w);
-    return (x, y) => {
-      const v = 0.5 + (y - H / 2) / imgH;
-      const b = sampleHeightmap(hm, x / W, v);
-      return clamp01(p.heightInvert ? 1 - b : b);
-    };
+    // Shape and through-outline need strips cut to length, so ribs treat them as logo / groove.
+    const pat = p.image.mode === 'shape' ? { ...p, image: { ...p.image, mode: 'logo' as const } } : p;
+    const eff = pat.image.mode === 'outline' ? { ...pat, image: { ...pat.image, outline: { ...pat.image.outline, style: 'groove' as const } } } : pat;
+    return imageHeight(eff, W, H, presetWaves(eff, W, H, t), { swing: g.relief ?? 80, minRadius: g.minRadius ?? 15 });
   }
   // Presets (key curves are strip-only and fall back to the chosen preset). Sampled at the
   // same physical scale as the strip builder: s counts plywood thicknesses across the piece.

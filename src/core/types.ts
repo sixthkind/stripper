@@ -150,6 +150,63 @@ export interface Heightmap {
   name: string;
 }
 
+/**
+ * How an image is read.
+ * - logo: high-contrast, thresholded to black and white; the logo rises on its edge curve.
+ * - shape (strips only): the piece is cut to the logo's silhouette.
+ * - outline: the logo is separated from its surround by a gap (strips) or a groove.
+ * - grayscale: brightness sets the depth directly.
+ */
+export type ImageMode = 'logo' | 'shape' | 'outline' | 'grayscale';
+/** fit: whole image inside the piece; fill: covers the piece (cropped); stretch: both axes; custom: fit × scale, moved. */
+export type ImageFit = 'fit' | 'fill' | 'stretch' | 'custom';
+/** Cross-section of the rise at the logo edge. */
+export type EdgeCurve = 'linear' | 'smooth' | 'round' | 'cove';
+
+export interface ImageSettings {
+  mode: ImageMode;
+  /** Black/white cut-off, 0..1. Negative = automatic (Otsu). */
+  threshold: number;
+  fit: ImageFit;
+  /** Custom placement: size relative to 'fit', and centre offset as a fraction of the piece (-0.5..0.5, +y up). */
+  scale: number;
+  x: number;
+  y: number;
+  curve: EdgeCurve;
+  /** Width of the rise at the logo edge, mm. 0 = automatic: as wide as your saw's minimum radius needs. */
+  ramp: number;
+  /** Where the rise sits relative to the logo edge. */
+  rampAt: 'inside' | 'centre' | 'outside';
+  /** Extra rise towards the middle of the logo (0 = flat top, 1 = pillowed), as a fraction of the logo height. */
+  dome: number;
+  /** Logo height as a fraction of the full relief (0 = flush with the background). */
+  logoHeight: number;
+  outline: {
+    /** through: a real gap (the logo becomes an island on a backplate); groove: a channel, strips stay whole. */
+    style: 'through' | 'groove';
+    /** Gap / groove width, mm. */
+    gap: number;
+  };
+  /** Shape / through-outline edge (strips): square strip ends, or trimmed to the outline after glue-up. */
+  edge: 'stepped' | 'trim';
+  /** Extra strip length past the outline for trimming, mm. */
+  trimAllowance: number;
+  waves: {
+    enabled: boolean;
+    /** contour: ripples that echo the logo outline; preset: the chosen pattern preset. */
+    source: 'contour' | 'preset';
+    /** Wave strength as a fraction of the full relief. */
+    amount: number;
+    /** Distance over which the waves die away from the logo, mm (ripple-like). 0 = no fade. */
+    falloff: number;
+    /** Calm margin around the logo edge before the waves start, mm. */
+    clear: number;
+    /** Contour ripple spacing, mm. */
+    wavelength: number;
+    region: 'outside' | 'inside' | 'both';
+  };
+}
+
 export interface PatternConfig {
   kind: PatternKind;
   preset: PresetName;
@@ -157,7 +214,9 @@ export interface PatternConfig {
   keys: KeyCurve[];
   keySmooth: boolean;
   heightmap: Heightmap | null;
+  /** Grayscale: invert brightness. Logo modes: swap logo and background. */
   heightInvert: boolean;
+  image: ImageSettings;
 }
 
 /** Which kind of piece is being designed. */
@@ -360,13 +419,44 @@ export interface Cut {
 
 export interface Strip {
   index: number;
+  /**
+   * Shape / through-outline images: the y ranges (sheet y) of this strip that are kept, in
+   * order. Absent = the whole length. The width profile is still defined everywhere.
+   */
+  spans?: [number, number][];
   /** Sheet x of the edge that faces front after assembly (lower x). */
   front: number[];
   /** Sheet x of the edge that faces back (higher x). */
   back: number[];
 }
 
+/** A kept piece of a strip placed on the sheet (template space: x across, y down from the top). */
+export interface PiecePlacement {
+  strip: number;
+  /** Kept sheet-y range of the strip. */
+  span: [number, number];
+  x: number;
+  y: number;
+  /** Bounding box across the sheet and along it, mm. */
+  w: number;
+  h: number;
+}
+
+/** Shape / through-outline images: only the kept pieces, packed onto the sheet. */
+export interface PieceNest {
+  placements: PiecePlacement[];
+  /** Pieces that do not fit the sheet. */
+  overflow: PiecePlacement[];
+  /** Extent of the packed pieces, mm. */
+  width: number;
+  length: number;
+  /** Total bounding-box area of the pieces, mm². */
+  area: number;
+}
+
 export interface CutPlan {
+  /** Present when strips are cut short (see `Strip.spans`): the pieces packed onto the sheet. */
+  nest?: PieceNest;
   layout: Layout;
   /** y sample positions, shared by all curves. */
   ys: number[];

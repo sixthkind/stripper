@@ -1,7 +1,8 @@
 import { resolveLayout } from './dimensions';
 import { presetDisplacement, type PatternPoint } from './patterns/presets';
 import { keyframeDisplacement } from './patterns/keyframes';
-import { demoHeightmap, sampleHeightmap } from './patterns/heightmap';
+import { imageHeight, logoField, stripKeep, stripSpans, type WaveFn } from './patterns/logo';
+import { nestPieces } from './pieceNest';
 import type { Cut, CutPlan, Design, Strip } from './types';
 
 /**
@@ -16,13 +17,22 @@ export function buildCutPlan(d: Design): CutPlan {
   // Flat back / front / centred: each strip needs a straight datum edge, so strips can't share
   // cuts. Cut every strip as its own blank. In sheet mode, use as many as fit across the sheet.
   let plan = separateStrips(d, buildSharedPlan(d));
-  if (d.dimMode === 'sheet') {
+  // Cut-short strips are packed as pieces below, so the full-length blanks need not fit across the sheet.
+  const cutShort = plan.strips.some((s) => s.spans);
+  if (d.dimMode === 'sheet' && !cutShort) {
     for (let guard = 0; guard < 12 && plan.layout.requiredSheetWidth > plan.layout.sheetWidth + 1e-6 && plan.layout.stripCount > 1; guard++) {
       const n = plan.layout.stripCount;
       const avg = plan.layout.requiredSheetWidth / n;
       const next = Math.min(n - 1, Math.max(1, Math.floor(plan.layout.sheetWidth / avg)));
       plan = separateStrips(d, buildSharedPlan(d, next));
     }
+  }
+  if (cutShort) {
+    // Only the wood the logo needs: drop strips that miss it and pack the pieces tightly.
+    const nest = nestPieces(plan, d.kerf, d.dimMode === 'sheet' ? plan.layout.sheetWidth : Infinity);
+    plan.nest = nest;
+    plan.layout.requiredSheetWidth = nest.width;
+    if (d.dimMode === 'finished') plan.layout.sheetWidth = nest.width;
   }
   return plan;
 }
@@ -54,7 +64,7 @@ function separateStrips(d: Design, base: CutPlan): CutPlan {
       front = w.map((v) => c - v / 2);
       back = w.map((v) => c + v / 2);
     }
-    strips.push({ index: s.index, front, back });
+    strips.push({ index: s.index, front, back, ...(s.spans ? { spans: s.spans } : {}) });
     nominalFront.push(o);
     cuts.push({ x: front.map((x) => x - k / 2), kerf: k });
     cuts.push({ x: back.map((x) => x + k / 2), kerf: k });
@@ -83,26 +93,22 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
   const nominalFront: number[] = [];
 
   if (d.pattern.kind === 'heightmap') {
-    const hm = d.pattern.heightmap ?? demoHeightmap();
-    const sign = d.pattern.heightInvert ? -1 : 1;
-    // Keep the image's proportions: it spans the full finished width, so its height on the
-    // piece is width × (h / w). Centre it vertically; past its top/bottom the edge rows
-    // continue (sampleHeightmap clamps), which keeps the relief smooth to cut.
-    const imageHeight = layout.finishedWidth * (hm.h / Math.max(1, hm.w));
-    const vImg = ys.map((y) => (imageHeight > 0 ? 0.5 + (y - L / 2) / imageHeight : 0.5));
+    // The image is laid on the finished piece (fit / fill / stretch / custom) and read as a
+    // relief field in piece mm; each strip samples it at its centre line.
+    const W = layout.finishedWidth;
+    const t = layout.thickness;
+    const step = t + layout.gap;
+    const hAt = imageHeight(d.pattern, W, L, presetWaves(d.pattern, W, L, t), { swing: 2 * A, minRadius: d.minRadius });
+    const field = d.pattern.image.mode === 'grayscale' ? null : logoField(d.pattern, W, L);
     let front = ys.map(() => 0);
     cuts.push({ x: front.slice(), kerf: 0 });
     for (let i = 0; i < n; i++) {
-      // Images always fill the whole finished width (gaps included), so sample at the
-      // strip's centre as a fraction of the actual piece width — unlike procedural
-      // patterns, which keep a fixed scale so gaps don't stretch them.
-      const step = layout.thickness + layout.gap;
-      const u = layout.finishedWidth > 0 ? (i * step + layout.thickness / 2) / layout.finishedWidth : 0.5;
-      const back = front.map((f, j) => {
-        const h = sampleHeightmap(hm, u, vImg[j]);
-        return f + p + sign * A * (2 * h - 1);
-      });
-      strips.push({ index: i, front, back });
+      const xc = i * step + t / 2;
+      const back = front.map((f, j) => f + p + A * (2 * hAt(xc, ys[j]) - 1));
+      const strip: Strip = { index: i, front, back };
+      const keep = field ? stripKeep(d.pattern, field, i * step, i * step + t) : null;
+      if (keep) strip.spans = stripSpans(keep, ys, 2 * t, k).spans;
+      strips.push(strip);
       nominalFront.push(i * (p + k));
       cuts.push({ x: back.map((b) => b + k / 2), kerf: k });
       front = back.map((b) => b + k);
@@ -148,6 +154,13 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
   }
 
   return { layout, ys, cuts, strips, nominalFront };
+}
+
+/** Pattern-preset waves as a field over the piece, for the image waves 'preset' source. */
+export function presetWaves(p: Design['pattern'], W: number, H: number, t: number): WaveFn | undefined {
+  if (!p.image.waves.enabled || p.image.waves.source !== 'preset') return undefined;
+  const ctx = { n: W / t, aspect: W / Math.max(1, H) };
+  return (x, y) => presetDisplacement(p.preset, p.params, { s: x / t, u: x / W }, y / H, ctx);
 }
 
 /**

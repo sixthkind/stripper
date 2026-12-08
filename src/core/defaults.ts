@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
+import type { ImageSettings, Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -31,6 +31,26 @@ export function defaultMounting(): Mounting {
       // A 1x3: 3/4 in x 2-1/2 in actual, 8 ft long.
       plank: { width: 64, thickness: 19, length: 2440 },
     },
+  };
+}
+
+export function defaultImage(): ImageSettings {
+  return {
+    mode: 'logo',
+    threshold: -1,
+    fit: 'fit',
+    scale: 1,
+    x: 0,
+    y: 0,
+    curve: 'smooth',
+    ramp: 0,
+    rampAt: 'centre',
+    dome: 0,
+    logoHeight: 1,
+    outline: { style: 'through', gap: 6 },
+    edge: 'stepped',
+    trimAllowance: 5,
+    waves: { enabled: false, source: 'contour', amount: 0.35, falloff: 150, clear: 10, wavelength: 60, region: 'outside' },
   };
 }
 
@@ -75,6 +95,7 @@ export function defaultGrid(): GridDesign {
       keySmooth: true,
       heightmap: null,
       heightInvert: false,
+      image: defaultImage(),
     },
     woodRows: 'birch',
     woodCols: 'birch',
@@ -107,6 +128,7 @@ export function defaultTri(): TriDesign {
       keySmooth: true,
       heightmap: null,
       heightInvert: false,
+      image: defaultImage(),
     },
     woodA: 'birch',
     woodB: 'birch',
@@ -139,6 +161,7 @@ export function defaultHex(): HexDesign {
       keySmooth: true,
       heightmap: null,
       heightInvert: false,
+      image: defaultImage(),
     },
     woodA: 'birch',
     woodB: 'birch',
@@ -178,6 +201,7 @@ export function defaultDesign(): Design {
       keySmooth: true,
       heightmap: null,
       heightInvert: false,
+      image: defaultImage(),
     },
   };
 }

@@ -16,7 +16,6 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
   const d = s.design;
   const u = d.units;
   const L = plan.layout;
-  const hm = d.pattern.heightmap;
 
   return (
     <TabbedPanel>
@@ -51,7 +50,7 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
           </dd>
           <dt>{d.dimMode === 'finished' ? 'Sheet needed' : 'Sheet used'}</dt>
           <dd>
-            {fmtLen(L.requiredSheetWidth, u)} × {fmtLen(L.sheetLength, u)}
+            {fmtLen(L.requiredSheetWidth, u)} × {fmtLen(plan.nest && d.dimMode === 'finished' ? plan.nest.length : L.sheetLength, u)}
           </dd>
           {d.dimMode === 'sheet' && (
             <>
@@ -101,27 +100,11 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
           <HeightmapInput
             pattern={d.pattern}
             onPattern={s.updatePattern}
-            hint={{
-              text: "Brightness sets each strip's width: white sticks out furthest.",
-              title: 'Use "Flat back" alignment to see it as intended. Amplitude sets how much deeper white is than mid-grey.',
-            }}
-          >
-            {hm &&
-              (() => {
-                const imgH = L.finishedWidth * (hm.h / Math.max(1, hm.w));
-                const fit =
-                  Math.abs(imgH - L.finishedHeight) < 1
-                    ? 'fits exactly'
-                    : imgH < L.finishedHeight
-                      ? 'centred; edge rows continue to the strip ends'
-                      : 'centred; top and bottom cropped';
-                return (
-                  <p className="hint">
-                    Image covers {fmtLen(L.finishedWidth, u)} × {fmtLen(imgH, u)} ({fit}).
-                  </p>
-                );
-              })()}
-          </HeightmapInput>
+            onParams={s.updateParams}
+            strips
+            piece={{ width: L.finishedWidth, height: L.sheetLength }}
+            context={{ swing: 2 * d.amplitude, minRadius: d.minRadius }}
+          />
         )}
       </Section>
 

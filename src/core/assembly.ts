@@ -18,6 +18,8 @@ export interface AssembledStrip {
   contactsAlong?: [number, number];
   /** Tilt applied to rest the strip on its back, radians (in the y–z plane). */
   tilt?: number;
+  /** Shape / outline images: the kept y ranges (see `Strip.spans`). Absent = the whole strip. */
+  spans?: [number, number][];
 }
 
 export interface Assembly {
@@ -177,6 +179,7 @@ export function assemble(plan: CutPlan, alignment: Alignment, opts: AssembleOpti
       yBack: ys.slice(),
       zBack,
     };
+    if (s.spans) out.spans = s.spans;
 
     if (rest) {
       // Outline of the strip's cross-section: front bottom→top, then back top→bottom.
@@ -226,5 +229,32 @@ export function assemble(plan: CutPlan, alignment: Alignment, opts: AssembleOpti
       min: [0, Math.min(0, yMin), zMin],
       max: [plan.layout.finishedWidth, Math.max(plan.layout.sheetLength, yMax), zMax],
     },
+  };
+}
+
+/**
+ * The part of a strip between sheet heights a..b, with interpolated end samples so the cut
+ * ends sit exactly on the span. Returns the sliced strip and its own sample heights.
+ */
+export function sliceStrip(strip: AssembledStrip, ys: number[], a: number, b: number): { strip: AssembledStrip; ys: number[] } {
+  const at = (arr: number[], y: number): number => {
+    if (y <= ys[0]) return arr[0];
+    for (let j = 1; j < ys.length; j++) {
+      if (y <= ys[j]) {
+        const t = (y - ys[j - 1]) / (ys[j] - ys[j - 1] || 1);
+        return arr[j - 1] + (arr[j] - arr[j - 1]) * t;
+      }
+    }
+    return arr[arr.length - 1];
+  };
+  const inner: number[] = [];
+  ys.forEach((y, j) => {
+    if (y > a && y < b) inner.push(j);
+  });
+  const pick = (arr: number[]) => [at(arr, a), ...inner.map((j) => arr[j]), at(arr, b)];
+  const sy = [a, ...inner.map((j) => ys[j]), b];
+  return {
+    ys: sy,
+    strip: { ...strip, yFront: pick(strip.yFront), zFront: pick(strip.zFront), yBack: pick(strip.yBack), zBack: pick(strip.zBack), spans: undefined },
   };
 }

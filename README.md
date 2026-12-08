@@ -38,6 +38,23 @@ Switch **Strips | Grid** in the top bar to design a different kind of piece: two
 - **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
 - **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
 
+## Images and logos
+
+Load a high-contrast picture (a client logo, say) on the Pattern tab. Transparent areas count as white. The image can be read four ways:
+
+- **Logo** (the default): the picture is cut to black and white (automatic cut-off, or set your own) and the logo rises from the background. The colour that isn't on the image border is the logo; **Swap logo and background** reverses it.
+- **Shape** (Strips only): the piece *is* the logo. Each strip is cut to the logo's silhouette. The cutting template draws only those pieces, packed onto the sheet: strips that miss the logo cost no wood, and the sheet needed shrinks to match. Each piece shows its strip number and length. This needs a flat-back, flat-front or centred alignment; "Follow cut pattern" shares cuts between strips, so it still uses the whole sheet. **Edge: Stepped** cuts every strip square at the outline, so the edge steps one ply at a time. **Edge: Trimmed** leaves each strip a few mm long: glue up on the full-size **Outline** sheet, trace the red line and cut it with a bandsaw or jigsaw.
+- **Outline**: the logo is separated from its surround by a gap. **Through gap** (Strips) cuts the strips apart around the logo, so the logo and the surround are separate pieces that mount on the backplate (a check enforces this). **Groove** keeps the strips whole and cuts a narrow channel round the logo. Grid and the experiments use the groove.
+- **Gray**: brightness sets the depth directly, as before. Old saved projects with an image load this way.
+
+Shape and through-gap outlines drop spacer bars, rails and supports (they assume full-length strips); mount the pieces on a backplate. A check warns if you leave them on.
+
+**Placement**: *Fit* (the whole image inside the piece, the default), *Fill* (covers the piece, cropped), *Stretch*, or *Custom* with scale and X / Y position sliders. A small preview shows the resulting relief.
+
+**Edge curve**: every ridge of the logo gets the same cross-section, measured in mm from the logo's edge, so it no longer depends on how the strips happen to cross it. Choose the profile (smooth S-curve, straight slope, rounded, cove), the **rise width** (automatic by default: the narrowest rise your saw's minimum radius can follow, so the cut curves stay smooth; set it by hand for a sharper or softer edge, and a check warns if it's too steep), whether the rise sits inside, centred on or outside the edge, the logo height (0 = flush) and an optional pillowed top.
+
+**Waves around the logo**: add the flowing patterns back in. Waves can echo the logo's outline as ripples, or use any pattern preset. They keep a calm margin next to the logo and then fade away with distance, like the ripple falloff.
+
 ## Experiments
 
 Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
@@ -77,7 +94,7 @@ The side panel has the same tabs in every mode: **Size** (including the cutting 
 - **Patterns**:
   - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
   - **hand-drawn** key curves, interpolated across the stack
-  - an **image** heightmap, where brightness sets the relief.
+  - an **image** or logo (see [Images and logos](#images-and-logos)).
 - **Paint**: colour the strips with one of these schemes:
   - natural wood
   - solid colour

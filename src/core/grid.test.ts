@@ -76,7 +76,7 @@ describe('egg-crate grid', () => {
     const g = grid({
       baseDepth: 30,
       relief: 50,
-      pattern: { ...defaultGrid().pattern, kind: 'heightmap', heightmap: { w: 2, h: 1, data: [0, 1], name: 't' } },
+      pattern: { ...defaultGrid().pattern, kind: 'heightmap', heightmap: { w: 2, h: 1, data: [0, 1], name: 't' }, image: { ...defaultGrid().pattern.image, mode: 'grayscale' } },
     });
     const p = buildGridPlan(g);
     expect(p.depthAt(0, g.height / 2)).toBeCloseTo(30, 6);

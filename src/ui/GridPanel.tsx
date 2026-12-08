@@ -77,7 +77,7 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
       </Section>
 
       <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} />
+        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
       </Section>
 
       <Section title="Shape">

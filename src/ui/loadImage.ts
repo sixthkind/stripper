@@ -1,7 +1,10 @@
 import type { Heightmap } from '../core/types';
+import { logoMask } from '../core/patterns/logo';
 
-/** Decode an image file into a downsampled grayscale heightmap (luminance 0..1). */
-export async function loadHeightmap(file: File, maxSize = 200): Promise<Heightmap> {
+const maskOf = logoMask;
+
+/** Decode an image file into a downsampled grayscale heightmap (luminance 0..1), transparency flattened onto white. */
+export async function loadHeightmap(file: File, maxSize = 400): Promise<Heightmap> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -17,6 +20,9 @@ export async function loadHeightmap(file: File, maxSize = 200): Promise<Heightma
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d')!;
+    // Transparent logos (PNG / SVG) count as white, not black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
     const px = ctx.getImageData(0, 0, w, h).data;
     const data: number[] = [];
@@ -31,16 +37,37 @@ export async function loadHeightmap(file: File, maxSize = 200): Promise<Heightma
 }
 
 /** Render a heightmap to a data URL for a thumbnail. */
-export function heightmapThumb(hm: Heightmap): string {
+export function heightmapThumb(hm: Heightmap, mask: { threshold: number; invert: boolean } | null = null): string {
   const c = document.createElement('canvas');
   c.width = hm.w;
   c.height = hm.h;
   const ctx = c.getContext('2d')!;
   const img = ctx.createImageData(hm.w, hm.h);
+  // Logo reading: show the black-and-white cut-off, black = logo.
+  const m = mask ? maskOf(hm, mask.threshold, mask.invert) : null;
   hm.data.forEach((v, i) => {
-    const g = Math.round(v * 255);
+    const g = m ? (m[i] ? 0 : 255) : Math.round(v * 255);
     img.data.set([g, g, g, 255], i * 4);
   });
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+
+/** The relief field of a pattern drawn over a piece, as a data URL (white = highest). */
+export function fieldThumb(f: (x: number, y: number) => number, W: number, H: number, cols = 120): string {
+  const w = cols;
+  const h = Math.max(2, Math.round((cols * H) / Math.max(1, W)));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const g = Math.round(f(((i + 0.5) / w) * W, (1 - (j + 0.5) / h) * H) * 255);
+      img.data.set([g, g, g, 255], (j * w + i) * 4);
+    }
+  }
   ctx.putImageData(img, 0, 0);
   return c.toDataURL();
 }

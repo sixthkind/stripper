@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore, type View } from '../state/store';
 import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
@@ -8,6 +8,7 @@ import { buildSupports, mountingBounds, railBoxes, spacerBoxes, validateMounting
 import { buildPartsTemplate } from '../export/mountingParts';
 import { WOODS } from '../core/wood';
 import { buildTemplate } from '../export/template';
+import { buildOutlineTemplate, needsOutlineSheet } from '../export/logoTemplate';
 import { buildAlignmentGuide, guideCover } from '../export/alignment';
 import { buildMountingTemplate, mountingCover } from '../export/mounting';
 import { PdfPreview } from './PdfPreview';
@@ -68,7 +69,7 @@ function StripApp() {
 
   const [kerfLines, setKerfLines] = useState(false);
   const [paper, setPaper] = useState<PaperSize>('a4');
-  const [preview, setPreview] = useState<'template' | 'guide' | 'mounting' | 'parts' | null>(null);
+  const [preview, setPreview] = useState<'template' | 'guide' | 'mounting' | 'parts' | 'outline' | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [orientation, setOrientation] = useState<PageOrientation>('auto');
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -166,6 +167,19 @@ function StripApp() {
     const t = buildPartsTemplate(design, assembly, { fills: false });
     downloadBlob(new Blob([templateToSvg(t, { trueScale: true })], { type: 'image/svg+xml' }), 'strip-parts.svg');
   };
+  const outlineSheet = needsOutlineSheet(design);
+  const screenOutline = useMemo(
+    () => (view === 'outline' && outlineSheet ? buildOutlineTemplate(design, plan) : null),
+    [view, outlineSheet, design, plan],
+  );
+  const buildOutlinePdf = useCallback(
+    (p: PaperSize, or: PageOrientation) =>
+      buildTiledPdf(buildOutlineTemplate(design, plan), { paper: p, margin: 10, overlap: 10, orientation: or }, 'Outline sheet'),
+    [design, plan],
+  );
+  const exportOutlineSvg = () => {
+    downloadBlob(new Blob([templateToSvg(buildOutlineTemplate(design, plan), { trueScale: true })], { type: 'image/svg+xml' }), 'strip-outline.svg');
+  };
   const exportMountingSvg = () => {
     const m = buildMountingTemplate(design, plan, assembly, { mirrored, fills: false });
     downloadBlob(
@@ -183,6 +197,10 @@ function StripApp() {
       ]}
     />
   );
+  // The outline sheet only exists for trimmed edges; fall back if the setting changes under it.
+  useEffect(() => {
+    if (view === 'outline' && !outlineSheet) setView('template');
+  }, [view, outlineSheet, setView]);
   const closePreview = useCallback(() => setPreview(null), []);
   const exportGuideSvg = () => {
     const g = buildAlignmentGuide(design, plan, assembly, { fills: false });
@@ -238,6 +256,7 @@ function StripApp() {
             { value: 'guide', label: 'Alignment' },
             { value: 'mounting', label: 'Mounting' },
             { value: 'parts', label: 'Parts' },
+            ...(outlineSheet ? [{ value: 'outline' as const, label: 'Outline' }] : []),
             { value: 'room', label: 'Preview' },
           ]}
         />
@@ -269,6 +288,16 @@ function StripApp() {
           <button onClick={exportMountingSvg} title="Mounting template as a true-scale SVG">
             Mounting SVG
           </button>
+          {outlineSheet && (
+            <>
+              <button onClick={() => setPreview('outline')} title="Full-size outline to glue up on and trace for trimming">
+                Outline PDF
+              </button>
+              <button onClick={exportOutlineSvg} title="Outline sheet as a true-scale SVG">
+                Outline SVG
+              </button>
+            </>
+          )}
         </TopbarMenu>
         <FileMenu />
       </header>
@@ -344,6 +373,9 @@ function StripApp() {
             caption="Mounting parts: spacer bars, rails and supports, cut from the strips' plywood"
           />
         )}
+        {view === 'outline' && screenOutline && (
+          <TemplateView drawing={screenOutline} hoverStrip={null} onHover={() => {}} caption="Outline sheet: glue the strips up on this, then trace and cut the red line" />
+        )}
         {view === 'mounting' && screenMounting && (
           <div className="stack">
             <div className="hud">{mirrorToggle}</div>
@@ -358,11 +390,13 @@ function StripApp() {
       </main>
       {preview && (
         <PdfPreview
-          title={preview === 'template' ? 'Cutting template' : preview === 'guide' ? 'Glue guide' : preview === 'parts' ? 'Spacer bars and rails' : 'Mounting template'}
-          build={preview === 'template' ? buildTemplatePdf : preview === 'guide' ? buildGuidePdf : preview === 'parts' ? buildPartsPdf : buildMountingPdf}
+          title={preview === 'outline' ? 'Outline sheet' : preview === 'template' ? 'Cutting template' : preview === 'guide' ? 'Glue guide' : preview === 'parts' ? 'Spacer bars and rails' : 'Mounting template'}
+          build={preview === 'outline' ? buildOutlinePdf : preview === 'template' ? buildTemplatePdf : preview === 'guide' ? buildGuidePdf : preview === 'parts' ? buildPartsPdf : buildMountingPdf}
           extra={preview === 'mounting' ? mirrorToggle : undefined}
           filename={(p) =>
-            preview === 'template'
+            preview === 'outline'
+              ? `strip-outline-${p}.pdf`
+              : preview === 'template'
               ? `strip-template-${p}.pdf`
               : preview === 'guide'
                 ? `strip-alignment-guide-${p}.pdf`
