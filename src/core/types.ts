@@ -58,6 +58,54 @@ export interface Backplate {
   finish: PaintFinish;
 }
 
+/**
+ * How the strips are held at their spacing. Both parts are cut from the strips' own plywood and
+ * laminated `layers` plies high; that back band must stay below the shallowest relief.
+ */
+export type SupportStock = 'sheet' | 'board' | 'plank';
+
+export interface Mounting {
+  /** Plies (sheet thicknesses) in the back band: bars and rails are laminated this high. */
+  layers: number;
+  /** A full-length bar in every gap, glued into a back lamination. */
+  spacers: boolean;
+  /** Comb rails past the top and bottom ends, slotted to hold every strip end. */
+  rails: {
+    enabled: boolean;
+    /** Rail width along the strips, mm. */
+    width: number;
+    /** How far the strip ends sit into the rail, mm. */
+    slotDepth: number;
+    /** Extra slot width over the strip thickness, mm. */
+    clearance: number;
+    /** Rail length past the outer strips on each side, mm. */
+    overhang: number;
+  };
+  /**
+   * Two cross pieces on edge (like Grid ribs), near the top and bottom ends. Their front edge
+   * follows the strip backs, with a groove per strip for it to rest in.
+   */
+  supports: {
+    enabled: boolean;
+    /** Distance from each strip end to the support's centre line, mm. */
+    inset: number;
+    /** Tooth height above the groove floors, so the strips can't slide sideways, mm. */
+    grooveDepth: number;
+    /** Solid wood left below the deepest groove floor, mm. */
+    web: number;
+    /** Extra groove width over the strip thickness, mm. */
+    clearance: number;
+    /** Support length past the outer strips on each side, mm. */
+    overhang: number;
+    /** What the supports are cut from: the strips' sheet, a separate sheet, or a plank (e.g. a 1x3). */
+    stock: SupportStock;
+    /** Separate sheet for the supports ('board' stock), mm. */
+    board: { width: number; length: number; thickness: number };
+    /** Plank for the supports ('plank' stock): actual, not nominal, sizes in mm. */
+    plank: { width: number; thickness: number; length: number };
+  };
+}
+
 export interface PresetParams {
   /** Wave cycles along the strip length. */
   frequency: number;
@@ -278,6 +326,7 @@ export interface Design {
    */
   restOnBack: boolean;
   backplate: Backplate;
+  mounting: Mounting;
   pattern: PatternConfig;
   paint: Paint;
 }

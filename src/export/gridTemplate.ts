@@ -46,6 +46,8 @@ export interface SheetTemplateInput<R extends BlankRib> {
   labels: (rib: R, X: (s: number) => number, Y: (z: number) => number) => Prim[];
   /** Build notes printed below the last sheet. */
   lines: string[];
+  /** Title above each sheet (default "Sheet i of n"). */
+  title?: (i: number, n: number) => string;
 }
 
 /**
@@ -72,7 +74,7 @@ export function sheetTemplate<R extends BlankRib>(o: SheetTemplateInput<R>): Tem
         [0, r2(y0 + SH)],
       ],
     });
-    prims.push({ k: 'text', cls: 'note', x: 0, y: y0 - 4, size: 8, text: `Sheet ${i + 1} of ${sheets}`, anchor: 'start' });
+    prims.push({ k: 'text', cls: 'note', x: 0, y: y0 - 4, size: 8, text: o.title ? o.title(i, sheets) : `Sheet ${i + 1} of ${sheets}`, anchor: 'start' });
   }
 
   for (const p of o.placements) {

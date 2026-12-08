@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { Backplate, Design, GridDesign, HexDesign, Paint, TriDesign } from './types';
+import type { Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -11,6 +11,26 @@ export function defaultBackplate(): Backplate {
     wood: 'walnut',
     color: '#2f3a40',
     finish: 'satin',
+  };
+}
+
+export function defaultMounting(): Mounting {
+  return {
+    layers: 1,
+    spacers: true,
+    rails: { enabled: false, width: 30, slotDepth: 12, clearance: 0.5, overhang: 15 },
+    supports: {
+      enabled: false,
+      inset: 60,
+      grooveDepth: 10,
+      web: 25,
+      clearance: 0.5,
+      overhang: 15,
+      stock: 'sheet',
+      board: { width: 2440, length: 1220, thickness: 18 },
+      // A 1x3: 3/4 in x 2-1/2 in actual, 8 ft long.
+      plank: { width: 64, thickness: 19, length: 2440 },
+    },
   };
 }
 
@@ -150,6 +170,7 @@ export function defaultDesign(): Design {
     alignment: 'sheet',
     restOnBack: true,
     backplate: defaultBackplate(),
+    mounting: defaultMounting(),
     paint: defaultPaint(),
     pattern: {
       kind: 'preset',

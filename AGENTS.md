@@ -77,6 +77,7 @@ Patterns are in `core/patterns/`:
 - `perlin.ts`
 
 Paint is in `paint.ts`, wood looks in `wood.ts`, and the backplate box in `backplate.ts`.
+Mounting (`design.mounting`) is in `mounting.ts`: spacer bar boxes, slotted rail boxes, profiled supports (`buildSupports`: cross pieces on edge whose groove floors are the min strip back over the support's thickness, rendered with the grid's `extrudeOutline`/`placeRib`; `supportStock` gives their thickness and the area they nest on: the strip sheet, a separate sheet, or a plank, which is one shelf, with the web sized to fill its width), the parts list nested with `packBlanks`, and `validateMounting`. The back band is `layers` plies tall (`layers * sheet.thickness`) and must stay under `reliefFloor`, the shallowest `zFront` above the back plane. The Parts sheet is `export/mountingParts.ts`, built on `sheetTemplate`.
 
 ### Grid pipeline (`src/core`)
 

@@ -184,7 +184,7 @@ export function buildMountingTemplate(
   } else {
     note('Tape this to the FRONT of the board. Mark each footprint and crosshair, then remove. Keep paint/finish off the crosshair spots (glue needs bare wood).');
   }
-  note('Fix strips in number order with spacer blocks in the gaps. PVA (or thickened epoxy to fill small gaps under the curve) at each crosshair, screw from behind as the clamp.');
+  note(`Fix strips in number order with ${d.mounting.spacers ? 'spacer bars' : 'spacer blocks'} in the gaps. PVA (or thickened epoxy to fill small gaps under the curve) at each crosshair, screw from behind as the clamp.`);
   if (asm.strips.some((s) => isRocking(s, asm))) note('“shim” values: glue a block of that height under the strip end so it can’t rock.');
 
   // 50 mm scale check.
@@ -225,7 +225,7 @@ export function mountingCover(d: Design, asm: Assembly, mirrored: boolean): Cove
       mirrored
         ? 'Mirrored: these pages show the BACK of the board. Tape them to the back (TOP to the top) and drill + countersink at each crosshair.'
         : 'These pages show the FRONT of the board. Tape them on, mark each strip footprint and crosshair, then remove.',
-      'Method: work in number order with spacer blocks in the gaps. Glue (PVA on bare wood, or thickened epoxy to fill small gaps under the curve) at each crosshair, and drive a short screw from behind into the strip’s back edge (pilot ~2 mm). The screw is the clamp while the glue cures.',
+      `Method: work in number order with ${d.mounting.spacers ? 'spacer bars' : 'spacer blocks'} in the gaps. Glue (PVA on bare wood, or thickened epoxy to fill small gaps under the curve) at each crosshair, and drive a short screw from behind into the strip’s back edge (pilot ~2 mm). The screw is the clamp while the glue cures.`,
       isPlate ? '' : 'No backplate is set in the design, so the board outline is the piece plus a 20 mm border.',
     ].filter(Boolean),
     table: {

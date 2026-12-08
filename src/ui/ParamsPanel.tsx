@@ -7,6 +7,8 @@ import { KeyframeEditor } from './KeyframeEditor';
 import { PresetFields } from './PresetFields';
 import { PaintPanel } from './PaintPanel';
 import { BackplatePanel } from './BackplatePanel';
+import { MountingPanel } from './MountingPanel';
+import type { Assembly } from '../core/assembly';
 import type { PlateBox } from '../core/backplate';
 import { heightmapThumb, loadHeightmap } from './loadImage';
 
@@ -19,7 +21,7 @@ export function Section({ title, children, open = true }: { title: string; child
   );
 }
 
-export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Issue[]; plate: PlateBox | null }) {
+export function ParamsPanel({ plan, issues, plate, assembly }: { plan: CutPlan; issues: Issue[]; plate: PlateBox | null; assembly: Assembly }) {
   const s = useStore();
   const d = s.design;
   const u = d.units;
@@ -215,6 +217,10 @@ export function ParamsPanel({ plan, issues, plate }: { plan: CutPlan; issues: Is
 
       <Section title="Wood & paint" open={d.paint.mode !== 'natural'}>
         <PaintPanel stripCount={L.stripCount} />
+      </Section>
+
+      <Section title="Mounting" open={d.mounting.spacers || d.mounting.rails.enabled}>
+        <MountingPanel assembly={assembly} />
       </Section>
 
       <Section title="Backplate" open={d.backplate.enabled}>

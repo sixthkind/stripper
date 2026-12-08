@@ -7,6 +7,8 @@ import { mixHex, paintAt } from '../core/paint';
 import type { Backplate, Paint } from '../core/types';
 import { WOODS } from '../core/wood';
 import type { PlateBox } from '../core/backplate';
+import type { PartBox, Support } from '../core/mounting';
+import { extrudeOutline, placeRib, useWoodMaterials } from './GridArtwork3D';
 
 interface Props {
   assembly: Assembly;
@@ -15,6 +17,10 @@ interface Props {
   backplate: Backplate;
   /** Backplate extents, or null when there is no backplate. */
   plate: PlateBox | null;
+  /** Spacer bars and rails (solid boxes; the strips fill the rail slots). */
+  parts?: PartBox[];
+  /** Profiled supports (cross pieces on edge behind the strips). */
+  supports?: Support[];
   hoverStrip?: number | null;
   onHover?: (i: number | null) => void;
 }
@@ -160,8 +166,66 @@ export function BackplateMesh({ bp, box, plyThickness }: { bp: Backplate; box: P
   );
 }
 
+/** Spacer bars and rails: plywood boxes sharing one set of materials. */
+function PartsMesh({ boxes, wood }: { boxes: PartBox[]; wood: Paint['wood'] }) {
+  const mats = useMemo(() => {
+    const look = WOODS[wood];
+    const grain = makeGrainTexture(wood);
+    const ply = makePlyTexture(3, wood);
+    const face = new THREE.MeshStandardMaterial({ map: grain, color: look.face[0], roughness: 0.7 });
+    const side = new THREE.MeshStandardMaterial({ map: ply, roughness: 0.85 });
+    // BoxGeometry order: +x, -x, +y, -y, +z (front), -z (back)
+    return { list: [side, side, side, side, face, face], dispose: [face, side], textures: [grain, ply] };
+  }, [wood]);
+  useEffect(
+    () => () => {
+      mats.dispose.forEach((m) => m.dispose());
+      mats.textures.forEach((x) => x.dispose());
+    },
+    [mats],
+  );
+  return (
+    <>
+      {boxes.map((b, i) => (
+        <mesh
+          key={i}
+          position={[(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2]}
+          material={mats.list}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0]} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** A profiled support: its outline extruded one sheet thick and stood on edge across the strips. */
+function SupportMesh({ support, materials }: { support: Support; materials: THREE.Material[] }) {
+  const t = support.thickness;
+  const geo = useMemo(() => {
+    const g = placeRib(extrudeOutline(support.outline, t), [support.x0, support.y], [1, 0], t);
+    g.translate(0, 0, support.zBack);
+    return g;
+  }, [support, t]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  return <mesh geometry={geo} material={materials} castShadow receiveShadow />;
+}
+
+function SupportsMesh({ supports, wood, plies }: { supports: Support[]; wood: Paint['wood']; plies: number }) {
+  const mats = useWoodMaterials(wood, plies);
+  return (
+    <>
+      {supports.map((s) => (
+        <SupportMesh key={s.key} support={s} materials={mats.normal} />
+      ))}
+    </>
+  );
+}
+
 /** The finished piece in its own assembly coordinates: strips plus optional backplate. */
-export function Artwork3D({ assembly, plies, paint, backplate, plate, hoverStrip, onHover }: Props) {
+export function Artwork3D({ assembly, plies, paint, backplate, plate, parts, supports, hoverStrip, onHover }: Props) {
   const plyTex = useMemo(() => makePlyTexture(plies, paint.wood), [plies, paint.wood]);
   const grain = useMemo(() => makeGrainTexture(paint.wood), [paint.wood]);
   useEffect(
@@ -195,6 +259,10 @@ export function Artwork3D({ assembly, plies, paint, backplate, plate, hoverStrip
           onHover={onHover}
         />
       ))}
+      {parts && parts.length > 0 && <PartsMesh boxes={parts} wood={paint.wood} />}
+      {supports && supports.length > 0 && (
+        <SupportsMesh supports={supports} wood={paint.wood} plies={plies} />
+      )}
       {plate && <BackplateMesh bp={backplate} box={plate} plyThickness={plyThickness} />}
     </group>
   );

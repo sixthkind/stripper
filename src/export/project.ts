@@ -22,6 +22,17 @@ export function parseDesign(text: string): Design {
     finished: { ...base.finished, ...(src.finished ?? {}) },
     paint: { ...base.paint, ...(src.paint ?? {}) },
     backplate: { ...base.backplate, ...(src.backplate ?? {}) },
+    mounting: {
+      ...base.mounting,
+      ...(src.mounting ?? {}),
+      rails: { ...base.mounting.rails, ...(src.mounting?.rails ?? {}) },
+      supports: {
+        ...base.mounting.supports,
+        ...(src.mounting?.supports ?? {}),
+        board: { ...base.mounting.supports.board, ...(src.mounting?.supports?.board ?? {}) },
+        plank: { ...base.mounting.supports.plank, ...(src.mounting?.supports?.plank ?? {}) },
+      },
+    },
     grid: {
       ...base.grid,
       ...(src.grid ?? {}),

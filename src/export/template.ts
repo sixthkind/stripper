@@ -157,7 +157,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     y: base + 7,
     size: 4,
     text: (opts.plate ? `Backplate: cut ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}). ` : '') +
-      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (spacers). ` : '') + (d.alignment !== 'sheet' ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (${d.mounting.spacers || d.mounting.rails.enabled ? 'spacer bars / rails: see the Parts sheet' : 'spacers'}). ` : '') + (d.alignment !== 'sheet' ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
     anchor: 'start',
   });
   // 100 mm scale bar.
