@@ -103,7 +103,7 @@ describe('image pattern width', () => {
     for (const gap of [0, 12]) {
       const d = defaultDesign();
       d.gap = gap;
-      d.pattern = { ...d.pattern, kind: 'heightmap', heightmap: hm };
+      d.pattern = { ...d.pattern, kind: 'heightmap', heightmap: hm, image: { ...d.pattern.image, mode: 'grayscale' } };
       const plan = buildCutPlan(d);
       const n = plan.strips.length;
       const t = plan.layout.thickness;
@@ -126,7 +126,7 @@ describe('image aspect ratio', () => {
     const w = 50, h = 25, data: number[] = []; // 2:1 landscape image
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.push(1 - y / (h - 1));
     const d = defaultDesign();
-    d.pattern = { ...d.pattern, kind: 'heightmap', heightmap: { w, h, data, name: 'vramp' } };
+    d.pattern = { ...d.pattern, kind: 'heightmap', heightmap: { w, h, data, name: 'vramp' }, image: { ...d.pattern.image, mode: 'grayscale' } };
     const plan = buildCutPlan(d);
     const W = plan.layout.finishedWidth; // 29 × 18 = 522
     const L = plan.layout.sheetLength; // 600

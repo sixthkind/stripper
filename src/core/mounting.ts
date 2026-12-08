@@ -103,6 +103,9 @@ export function bandHeight(d: Design): number {
   return Math.max(1, Math.round(d.mounting.layers)) * d.sheet.thickness;
 }
 
+/** Shape / outline images cut strips into pieces, so full-length bars, rails and supports don't apply. */
+export const hasSpans = (asm: Assembly) => asm.strips.some((s) => s.spans);
+
 /** Rear-most point of the strips: the plane the back band sits on. */
 const plane = (asm: Assembly) => asm.bounds.min[2];
 
@@ -132,7 +135,7 @@ function minOver(ys: number[], zs: number[], a: number, b: number): number {
 /** Centre lines of the two supports: `inset` in from the bottom and top of the piece. */
 function supportYs(asm: Assembly, d: Design): number[] {
   const s = d.mounting.supports;
-  if (!s.enabled || !asm.strips.length) return [];
+  if (!s.enabled || !asm.strips.length || hasSpans(asm)) return [];
   return [asm.bounds.min[1] + s.inset, asm.bounds.max[1] - s.inset];
 }
 
@@ -196,7 +199,7 @@ export function buildSupports(asm: Assembly, d: Design): Support[] {
  * Where a support crosses the gap the bar is cut short, so it becomes two or three pieces.
  */
 export function spacerBoxes(asm: Assembly, d: Design): PartBox[] {
-  if (!d.mounting.spacers) return [];
+  if (!d.mounting.spacers || hasSpans(asm)) return [];
   const z0 = plane(asm);
   const t = supportStock(d).thickness;
   const c = d.mounting.supports.clearance;
@@ -226,7 +229,7 @@ export function spacerBoxes(asm: Assembly, d: Design): PartBox[] {
 /** Top and bottom rails: they sit past the strip ends and overlap them by the slot depth. */
 export function railBoxes(asm: Assembly, d: Design): RailBox[] {
   const r = d.mounting.rails;
-  if (!r.enabled || !asm.strips.length) return [];
+  if (!r.enabled || !asm.strips.length || hasSpans(asm)) return [];
   const z0 = plane(asm);
   const z1 = z0 + bandHeight(d);
   const x0 = asm.strips[0].x0 - r.overhang;

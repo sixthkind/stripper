@@ -1,3 +1,5 @@
+import { autoRamp, logoField, usesSpans } from './patterns/logo';
+import { cutPattern, modelSmoothing } from './patterns/model';
 import type { CutPlan, Design } from './types';
 import type { AssembledStrip, Assembly } from './assembly';
 
@@ -52,6 +54,9 @@ export function validate(d: Design, plan: CutPlan): Issue[] {
   const push = (i: Issue) => {
     if (issues.length < MAX_ISSUES) issues.push(i);
   };
+
+  // Image problems come first: they decide whether the piece can be held together at all.
+  validateImage(d, plan).forEach(push);
 
   // Strip widths.
   for (const s of strips) {
@@ -148,4 +153,72 @@ export function validateAssembly(d: Design, asm: Assembly): Issue[] {
     if (issues.length >= MAX_ISSUES) break;
   }
   return issues;
+}
+
+/** Checks for logo images: how the cut pieces are held, and settings the saw can't follow. */
+export function validateImage(d: Design, plan: CutPlan): Issue[] {
+  const model = d.pattern.kind === 'model';
+  // A model is checked through its silhouette, read as a logo.
+  const p = cutPattern(d.pattern);
+  if (p.kind !== 'heightmap' || p.image.mode === 'grayscale') return [];
+  const im = p.image;
+  const out: Issue[] = [];
+  const { layout } = plan;
+  const field = logoField(p, layout.finishedWidth, layout.sheetLength);
+  const spans = usesSpans(p);
+  const through = im.mode === 'outline' && im.outline.style === 'through';
+
+  if (model) {
+    if (!d.pattern.depthmap) out.push({ severity: 'info', message: 'No 3D model loaded yet: showing a demo torus. Load an STL, OBJ, PLY or glTF file.' });
+    if (field.components === 0) out.push({ severity: 'warning', message: 'The model is off the piece. Check its placement.' });
+  } else {
+    if (!p.heightmap) out.push({ severity: 'info', message: 'No image loaded yet: showing a demo dome. Load a high-contrast logo.' });
+    if (field.components === 0) out.push({ severity: 'warning', message: 'No logo found in the image. Adjust the threshold, or use Invert if the logo is the light part.' });
+  }
+
+  if (spans || through) {
+    const pieces = plan.strips.reduce((n, s) => n + (s.spans ? s.spans.length : 1), 0);
+    const nest = plan.nest;
+    out.push({
+      severity: 'info',
+      message: nest
+        ? `${pieces} pieces from ${plan.strips.filter((s) => s.spans?.length).length} of ${plan.strips.length} strips, packed into ${nest.width.toFixed(0)} × ${nest.length.toFixed(0)} mm of sheet${im.edge === 'trim' ? ' (trimmed to the outline after gluing)' : ''}.`
+        : `${pieces} separate strip pieces to cut${im.edge === 'trim' ? ' (trimmed to the outline after gluing)' : ' (each cut square at its ends)'}.`,
+    });
+    if (nest?.overflow.length) {
+      out.push({ severity: 'error', message: `${nest.overflow.length} piece${nest.overflow.length > 1 ? 's do' : ' does'} not fit on the ${plan.layout.sheetWidth.toFixed(0)} × ${plan.layout.sheetLength.toFixed(0)} mm sheet. Use a bigger sheet or a smaller logo.` });
+    }
+    if (!nest && spans) {
+      out.push({ severity: 'info', message: 'Pieces share cuts under "Follow cut pattern", so the whole sheet is used. Choose Flat back (or front / centred) to cut and pack only the pieces you need.' });
+    }
+    if ((through || field.components > 1) && !d.backplate.enabled) {
+      out.push({
+        severity: 'error',
+        message: through
+          ? 'A through-gap outline leaves the logo as a loose island: turn on the backplate (Mounts) to hold it, or use a groove outline.'
+          : `The ${model ? 'model silhouette' : 'logo'} has ${field.components} separate parts, so the cut strips fall into separate pieces: turn on the backplate (Mounts) to hold them.`,
+      });
+    }
+    if (through && im.edge === 'stepped' && im.outline.gap < d.kerf) {
+      out.push({ severity: 'error', message: `Outline gap ${im.outline.gap} mm is narrower than the saw kerf (${d.kerf} mm).` });
+    }
+    const m = d.mounting;
+    if (m.spacers || m.rails.enabled || m.supports.enabled) {
+      out.push({ severity: 'warning', message: 'Spacer bars, rails and supports assume full-length strips and are left out for shape / outline cuts. Mount the pieces on a backplate.' });
+    }
+  }
+  if ((im.mode === 'shape' || through) && im.edge === 'trim') {
+    out.push({ severity: 'info', message: `Trim edge: glue up on the Outline sheet, then trace and cut it. The relief is up to ${(d.pitch + d.amplitude).toFixed(0)} mm deep, so check your saw's cutting depth.` });
+  }
+  const need = autoRamp({ swing: 2 * d.amplitude, minRadius: d.minRadius });
+  if (model) {
+    const auto = modelSmoothing({ smooth: 0 }, { swing: 2 * d.amplitude, minRadius: d.minRadius });
+    const sm = d.pattern.model.smooth;
+    if (sm > 0 && sm < auto * 0.8) {
+      out.push({ severity: 'warning', message: `Smoothing ${sm} mm keeps detail your saw can't follow (about ${Math.ceil(auto)} mm for a ${d.minRadius} mm radius). Raise it, or switch back to automatic.` });
+    }
+  } else if (im.ramp > 0 && im.ramp < need * 0.8) {
+    out.push({ severity: 'warning', message: `Rise width ${im.ramp} mm is steeper than your saw can follow (about ${need} mm for a ${d.minRadius} mm radius). Widen it, or switch back to automatic.` });
+  }
+  return out;
 }

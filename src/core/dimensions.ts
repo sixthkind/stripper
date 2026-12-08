@@ -7,7 +7,7 @@ export function stripsWidth(n: number, pitch: number, kerf: number): number {
 
 /** Extra sheet kept on each side when the outer cuts are wavy rather than factory edges. */
 export function edgeMargin(d: Design): number {
-  if (d.straightEdges && d.pattern.kind !== 'heightmap') return 0;
+  if (d.straightEdges && d.pattern.kind !== 'heightmap' && d.pattern.kind !== 'model') return 0;
   return d.amplitude + d.kerf;
 }
 
@@ -23,7 +23,7 @@ export function resolveLayout(d: Design, count?: number): Layout {
   const g = Math.max(0, d.gap ?? 0);
   const margin = edgeMargin(d);
   // Heightmaps start from a straight factory edge and only the far edge is wavy.
-  const totalMargin = d.pattern.kind === 'heightmap' ? margin : 2 * margin;
+  const totalMargin = d.pattern.kind === 'heightmap' || d.pattern.kind === 'model' ? margin : 2 * margin;
 
   let stripCount: number;
   let sheetLength: number;

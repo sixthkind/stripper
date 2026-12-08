@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { Assembly, AssembledStrip } from '../core/assembly';
+import { sliceStrip, type Assembly, type AssembledStrip } from '../core/assembly';
 import { buildStripGeometry, GROUP, makeGrainTexture, makePlyTexture, type StripFace } from './stripGeometry';
 import { mixHex, paintAt } from '../core/paint';
 import type { Backplate, Paint } from '../core/types';
@@ -248,17 +248,24 @@ export function Artwork3D({ assembly, plies, paint, backplate, plate, parts, sup
 
   return (
     <group>
-      {assembly.strips.map((s) => (
-        <StripMesh
-          key={s.index}
-          strip={s}
-          ys={assembly.ys}
-          count={assembly.strips.length}
-          paint={paint}
-          mats={hoverStrip === s.index ? hoverMats : mats}
-          onHover={onHover}
-        />
-      ))}
+      {assembly.strips.flatMap((s) =>
+        // Shape / outline images: one piece per kept span, cut square at its ends.
+        (s.spans ?? [null]).map((span, k) => {
+          const piece = span ? sliceStrip(s, assembly.ys, span[0], span[1]) : { strip: s, ys: assembly.ys };
+          return (
+            <StripMesh
+              key={`${s.index}.${k}`}
+              strip={piece.strip}
+              ys={piece.ys}
+              length={assembly.ys[assembly.ys.length - 1]}
+              count={assembly.strips.length}
+              paint={paint}
+              mats={hoverStrip === s.index ? hoverMats : mats}
+              onHover={onHover}
+            />
+          );
+        }),
+      )}
       {parts && parts.length > 0 && <PartsMesh boxes={parts} wood={paint.wood} />}
       {supports && supports.length > 0 && (
         <SupportsMesh supports={supports} wood={paint.wood} plies={plies} />

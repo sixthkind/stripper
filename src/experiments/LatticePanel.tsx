@@ -114,7 +114,7 @@ export function LatticePanel({ g, plan, nest, plate, up, onPattern, onParams, la
       </Section>
 
       <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} />
+        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
       </Section>
 
       <Section title="Shape">
