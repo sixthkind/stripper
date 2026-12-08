@@ -12,7 +12,7 @@
 export type Units = 'mm' | 'in';
 export type DimMode = 'sheet' | 'finished';
 export type Alignment = 'back' | 'front' | 'center' | 'sheet';
-export type PatternKind = 'preset' | 'keyframes' | 'heightmap';
+export type PatternKind = 'preset' | 'keyframes' | 'heightmap' | 'model';
 export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'noise' | 'chirp' | 'diamond';
 
 import type { WoodType } from './wood';
@@ -207,6 +207,41 @@ export interface ImageSettings {
   };
 }
 
+/**
+ * A 3D model seen straight on (orthographic), as a depth image: `depth` 0..1 is how near each
+ * pixel is to the viewer (1 = nearest), `mask` 1 where the model covers the pixel. Row 0 = top.
+ */
+export interface DepthMap {
+  w: number;
+  h: number;
+  depth: number[];
+  mask: number[];
+  name: string;
+}
+
+export interface ModelSettings {
+  /** relief: the model stands out of a flat background; shape: the piece is cut to its silhouette (strips). */
+  mode: 'relief' | 'shape';
+  /** View direction, degrees: turn about the vertical axis, tilt about the horizontal, spin in the picture. */
+  yaw: number;
+  pitch: number;
+  roll: number;
+  fit: ImageFit;
+  scale: number;
+  x: number;
+  y: number;
+  /** Model depth as a fraction of the full relief. */
+  depth: number;
+  /** Height of the model's farthest part above the background, fraction of the model depth. */
+  lift: number;
+  /** Squeezes deep models into a shallower relief (0 = true proportions), keeping near detail. */
+  flatten: number;
+  /** Smoothing radius, mm. 0 = automatic: just enough for the saw's minimum radius. */
+  smooth: number;
+  edge: 'stepped' | 'trim';
+  trimAllowance: number;
+}
+
 export interface PatternConfig {
   kind: PatternKind;
   preset: PresetName;
@@ -217,6 +252,9 @@ export interface PatternConfig {
   /** Grayscale: invert brightness. Logo modes: swap logo and background. */
   heightInvert: boolean;
   image: ImageSettings;
+  /** 3D model import: the rendered depth image (the mesh itself is not saved) and its settings. */
+  depthmap: DepthMap | null;
+  model: ModelSettings;
 }
 
 /** Which kind of piece is being designed. */

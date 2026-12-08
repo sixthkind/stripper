@@ -1,3 +1,4 @@
+import { ModelInput } from './ModelInput';
 import { useStore } from '../state/store';
 import type { CutPlan } from '../core/types';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
@@ -76,12 +77,13 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
           onChange={(kind) => {
             s.updatePattern({ kind });
             // An image's relief is each strip's width, which only reads correctly with a flat back.
-            if (kind === 'heightmap' && d.alignment === 'sheet') s.update({ alignment: 'back' });
+            if ((kind === 'heightmap' || kind === 'model') && d.alignment === 'sheet') s.update({ alignment: 'back' });
           }}
           options={[
             { value: 'preset', label: 'Presets' },
             { value: 'keyframes', label: 'Hand-drawn' },
             { value: 'heightmap', label: 'Image' },
+            { value: 'model', label: '3D model' },
           ]}
         />
         {d.pattern.kind === 'preset' && <PresetFields pattern={d.pattern} onPattern={s.updatePattern} onParams={s.updateParams} />}
@@ -101,6 +103,15 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
             pattern={d.pattern}
             onPattern={s.updatePattern}
             onParams={s.updateParams}
+            strips
+            piece={{ width: L.finishedWidth, height: L.sheetLength }}
+            context={{ swing: 2 * d.amplitude, minRadius: d.minRadius }}
+          />
+        )}
+        {d.pattern.kind === 'model' && (
+          <ModelInput
+            pattern={d.pattern}
+            onPattern={s.updatePattern}
             strips
             piece={{ width: L.finishedWidth, height: L.sheetLength }}
             context={{ swing: 2 * d.amplitude, minRadius: d.minRadius }}

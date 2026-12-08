@@ -1,3 +1,4 @@
+import { modelHeight } from './patterns/model';
 import type { GridDesign } from './types';
 import { presetDisplacement } from './patterns/presets';
 import { imageHeight } from './patterns/logo';
@@ -89,6 +90,10 @@ export function gridField(g: Pick<GridDesign, 'width' | 'height' | 'thickness' |
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
   const p = g.pattern;
+  if (p.kind === 'model') {
+    // Ribs can't be cut to a silhouette, so a Shape model is read as a relief.
+    return modelHeight({ ...p, model: { ...p.model, mode: 'relief' } }, W, H, { swing: g.relief ?? 80, minRadius: g.minRadius ?? 15 });
+  }
   if (p.kind === 'heightmap') {
     // Shape and through-outline need strips cut to length, so ribs treat them as logo / groove.
     const pat = p.image.mode === 'shape' ? { ...p, image: { ...p.image, mode: 'logo' as const } } : p;

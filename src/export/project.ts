@@ -74,5 +74,7 @@ function mergePattern(base: PatternConfig, src: Partial<PatternConfig> | undefin
       outline: { ...base.image.outline, ...(img.outline ?? {}) },
       waves: { ...base.image.waves, ...(img.waves ?? {}) },
     },
+    depthmap: s.depthmap ?? null,
+    model: { ...base.model, ...(s.model ?? {}) },
   };
 }

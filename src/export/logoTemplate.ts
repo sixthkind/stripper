@@ -1,12 +1,13 @@
 import type { CutPlan, Design } from '../core/types';
 import { logoContours, logoField } from '../core/patterns/logo';
+import { cutPattern } from '../core/patterns/model';
 import type { Prim, TemplateDrawing } from './template';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Does this design need the full-size outline sheet (trim to the logo after gluing)? */
 export function needsOutlineSheet(d: Design): boolean {
-  const p = d.pattern;
+  const p = cutPattern(d.pattern);
   if (p.kind !== 'heightmap') return false;
   const im = p.image;
   return im.edge === 'trim' && (im.mode === 'shape' || (im.mode === 'outline' && im.outline.style === 'through'));
@@ -23,8 +24,9 @@ export function buildOutlineTemplate(d: Design, plan: CutPlan): TemplateDrawing 
   const L = layout.sheetLength;
   const t = layout.thickness;
   const step = t + layout.gap;
-  const im = d.pattern.image;
-  const field = logoField(d.pattern, W, L);
+  const pat = cutPattern(d.pattern);
+  const im = pat.image;
+  const field = logoField(pat, W, L);
   const Y = (y: number) => r2(L - y);
   const prims: Prim[] = [];
 

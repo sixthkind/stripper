@@ -55,6 +55,16 @@ Shape and through-gap outlines drop spacer bars, rails and supports (they assume
 
 **Waves around the logo**: add the flowing patterns back in. Waves can echo the logo's outline as ripples, or use any pattern preset. They keep a calm margin next to the logo and then fade away with distance, like the ripple falloff.
 
+## 3D models
+
+Choose **3D model** on the Pattern tab and load an **STL, OBJ, PLY or glTF (.glb)** file. The model is looked at straight on, and how near each point is to you becomes the relief: the nearest parts stick out furthest. Until a file is loaded a demo torus is shown.
+
+- **View**: look from the front, back, sides, top or bottom, then fine-tune with **Turn**, **Tilt** and **Spin**. The mesh is kept in memory only; a saved project keeps the rendered depth, so after reopening it, load the file again to change the view.
+- **Placement**: Fit, Fill, Stretch or Custom, as for images.
+- **Depth**: **Model depth** (how much of the relief the model uses), **Lift** (how far the model's back stands off the background) and **Flatten** (squeezes a deep model into a shallow bas-relief so the near detail stays readable).
+- **Smoothing**: automatic by default. The model is blurred just enough that every cut curve stays within your saw's minimum radius, so detail smaller than a few cm is lost on a typical setup. Set it by hand for more or less detail; a check warns when it's finer than the saw can follow.
+- **Relief or Shape** (Strips): Relief sets the model in a flat background. **Shape** cuts the piece to the model's silhouette, exactly like the image Shape mode (only the needed pieces are packed, stepped or trimmed edge, Outline sheet, backplate for silhouettes in several parts). Grid and the experiments always use Relief.
+
 ## Experiments
 
 Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
@@ -95,6 +105,7 @@ The side panel has the same tabs in every mode: **Size** (including the cutting 
   - presets: travelling wave, standing wave, ripple, **Perlin noise**, **flowing waves**, value noise, accelerating twist, diamond. The Perlin-based presets have detail, roughness and flow (domain warp) controls, plus a "new random pattern" button
   - **hand-drawn** key curves, interpolated across the stack
   - an **image** or logo (see [Images and logos](#images-and-logos)).
+  - a **3D model** (see [3D models](#3d-models)).
 - **Paint**: colour the strips with one of these schemes:
   - natural wood
   - solid colour

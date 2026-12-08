@@ -169,7 +169,7 @@ function edt2d(target: Uint8Array, nx: number, ny: number): Float64Array {
 }
 
 /** In-place separable Gaussian blur, sigma in cells (edges clamp). */
-function blur(a: Float32Array, nx: number, ny: number, sigma: number) {
+export function blur(a: Float32Array, nx: number, ny: number, sigma: number) {
   const r = Math.ceil(sigma * 3);
   const k: number[] = [];
   let sum = 0;

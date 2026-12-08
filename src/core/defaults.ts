@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { ImageSettings, Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
+import type { ImageSettings, ModelSettings, Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -31,6 +31,25 @@ export function defaultMounting(): Mounting {
       // A 1x3: 3/4 in x 2-1/2 in actual, 8 ft long.
       plank: { width: 64, thickness: 19, length: 2440 },
     },
+  };
+}
+
+export function defaultModel(): ModelSettings {
+  return {
+    mode: 'relief',
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    fit: 'fit',
+    scale: 0.9,
+    x: 0,
+    y: 0,
+    depth: 1,
+    lift: 0.25,
+    flatten: 0.3,
+    smooth: 0,
+    edge: 'stepped',
+    trimAllowance: 5,
   };
 }
 
@@ -96,6 +115,8 @@ export function defaultGrid(): GridDesign {
       heightmap: null,
       heightInvert: false,
       image: defaultImage(),
+      depthmap: null,
+      model: defaultModel(),
     },
     woodRows: 'birch',
     woodCols: 'birch',
@@ -129,6 +150,8 @@ export function defaultTri(): TriDesign {
       heightmap: null,
       heightInvert: false,
       image: defaultImage(),
+      depthmap: null,
+      model: defaultModel(),
     },
     woodA: 'birch',
     woodB: 'birch',
@@ -162,6 +185,8 @@ export function defaultHex(): HexDesign {
       heightmap: null,
       heightInvert: false,
       image: defaultImage(),
+      depthmap: null,
+      model: defaultModel(),
     },
     woodA: 'birch',
     woodB: 'birch',
@@ -202,6 +227,8 @@ export function defaultDesign(): Design {
       heightmap: null,
       heightInvert: false,
       image: defaultImage(),
+      depthmap: null,
+      model: defaultModel(),
     },
   };
 }

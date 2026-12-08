@@ -1,3 +1,4 @@
+import { ModelInput } from './ModelInput';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { ImageMode, ImageSettings, PatternConfig, PresetParams } from '../core/types';
 import { imageHeight, type ReliefContext } from '../core/patterns/logo';
@@ -279,7 +280,7 @@ export function PatternSection({
   piece?: { width: number; height: number };
   context?: ReliefContext;
 }) {
-  const kind = pattern.kind === 'heightmap' ? 'heightmap' : 'preset';
+  const kind = pattern.kind === 'heightmap' || pattern.kind === 'model' ? pattern.kind : 'preset';
   return (
     <>
       <Segmented
@@ -288,10 +289,13 @@ export function PatternSection({
         options={[
           { value: 'preset', label: 'Presets' },
           { value: 'heightmap', label: 'Image' },
+          { value: 'model', label: '3D model' },
         ]}
       />
       {kind === 'preset' ? (
         <PresetFields pattern={pattern} onPattern={onPattern} onParams={onParams} labels={FIELD_LABELS} />
+      ) : kind === 'model' ? (
+        <ModelInput pattern={pattern} onPattern={onPattern} piece={piece} context={context} />
       ) : (
         <HeightmapInput pattern={pattern} onPattern={onPattern} onParams={onParams} piece={piece} context={context} />
       )}

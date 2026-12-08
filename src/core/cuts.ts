@@ -1,3 +1,4 @@
+import { cutPattern, modelHeight } from './patterns/model';
 import { resolveLayout } from './dimensions';
 import { presetDisplacement, type PatternPoint } from './patterns/presets';
 import { keyframeDisplacement } from './patterns/keyframes';
@@ -92,21 +93,25 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
   const strips: Strip[] = [];
   const nominalFront: number[] = [];
 
-  if (d.pattern.kind === 'heightmap') {
+  if (d.pattern.kind === 'heightmap' || d.pattern.kind === 'model') {
     // The image is laid on the finished piece (fit / fill / stretch / custom) and read as a
     // relief field in piece mm; each strip samples it at its centre line.
     const W = layout.finishedWidth;
     const t = layout.thickness;
     const step = t + layout.gap;
-    const hAt = imageHeight(d.pattern, W, L, presetWaves(d.pattern, W, L, t), { swing: 2 * A, minRadius: d.minRadius });
-    const field = d.pattern.image.mode === 'grayscale' ? null : logoField(d.pattern, W, L);
+    const rctx = { swing: 2 * A, minRadius: d.minRadius };
+    const model = d.pattern.kind === 'model';
+    const hAt = model ? modelHeight(d.pattern, W, L, rctx) : imageHeight(d.pattern, W, L, presetWaves(d.pattern, W, L, t), rctx);
+    // Models cut to their silhouette exactly like a logo in Shape mode.
+    const cutPat = cutPattern(d.pattern);
+    const field = cutPat.image.mode === 'grayscale' || (model && d.pattern.model.mode !== 'shape') ? null : logoField(cutPat, W, L);
     let front = ys.map(() => 0);
     cuts.push({ x: front.slice(), kerf: 0 });
     for (let i = 0; i < n; i++) {
       const xc = i * step + t / 2;
       const back = front.map((f, j) => f + p + A * (2 * hAt(xc, ys[j]) - 1));
       const strip: Strip = { index: i, front, back };
-      const keep = field ? stripKeep(d.pattern, field, i * step, i * step + t) : null;
+      const keep = field ? stripKeep(cutPat, field, i * step, i * step + t) : null;
       if (keep) strip.spans = stripSpans(keep, ys, 2 * t, k).spans;
       strips.push(strip);
       nominalFront.push(i * (p + k));
