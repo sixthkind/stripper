@@ -290,17 +290,18 @@ describe('egg-crate grid', () => {
     });
 
     it('can paint the two broad faces different colours', () => {
-      const p = paint({ mode: 'bySet', colors: ['#ff0000', '#0000ff'], splitSides: true, sideColors: ['#00ff00', '#eeeeee'] });
+      const p = paint({ mode: 'sides', colors: ['#00ff00', '#eeeeee', '#ff0000'], target: 'sides' });
       expect(ribPaintAt(p, 'rows', 0, counts, 0.2, 0)).toBe('#00ff00');
-      expect(ribPaintAt(p, 'rows', 0, counts, 0.2, 1)).toBe('#eeeeee');
-      expect(ribPaintAt(p, 'rows', 0, counts, 0.2)).toBe('#ff0000');
+      expect(ribPaintAt(p, 'cols', 1, counts, 0.2, 1)).toBe('#eeeeee');
+      expect(ribPaintAt(p, 'rows', 0, counts, 0.2)).toBeNull();
+      expect(ribPaintAt({ ...p, target: 'all' }, 'rows', 0, counts, 0.2)).toBe('#ff0000');
     });
 
     it('colours the two broad faces separately in 3D', () => {
       const p = buildGridPlan(grid());
       const rib = p.rows[0];
       const geo = buildRibGeometry(rib, p.thickness);
-      paintColours(geo, rib, { rows: p.rows.length, cols: p.cols.length }, p.height, paint({ mode: 'solid', colors: ['#ff0000'], splitSides: true, sideColors: ['#00ff00', '#0000ff'] }));
+      paintColours(geo, rib, { rows: p.rows.length, cols: p.cols.length }, p.height, paint({ mode: 'sides', colors: ['#00ff00', '#0000ff'], target: 'sides' }));
       const nrm = geo.attributes.normal;
       const col = geo.attributes.color;
       const faces = new Set<string>();
@@ -348,7 +349,7 @@ describe('egg-crate grid', () => {
     });
 
     it('the template shows both broad-face colours and says which is which', () => {
-      const g = grid({ paint: paint({ mode: 'solid', colors: ['#ff0000'], target: 'sides', splitSides: true, sideColors: ['#00ff00', '#0000ff'] }) });
+      const g = grid({ paint: paint({ mode: 'sides', colors: ['#00ff00', '#0000ff'], target: 'sides' }) });
       const p = buildGridPlan(g);
       const t = buildGridTemplate(g, p, nestGrid(p, g), 'mm', { fills: false });
       expect(t.prims.filter((x) => x.k === 'swatch')).toHaveLength((p.rows.length + p.cols.length) * 2);

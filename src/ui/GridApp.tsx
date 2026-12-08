@@ -32,7 +32,8 @@ export function GridApp() {
     <RibAppShell
       name="Grid"
       issues={issues}
-      panel={<GridPanel plan={plan} nest={nest} issues={issues} plate={plate} />}
+      panel={<GridPanel plan={plan} nest={nest} plate={plate} />}
+      okText="No problems: every joint has enough material, the cells are open enough and every rib fits on the sheet."
       bounds={plan.bounds}
       plate={plate}
       artwork={(interactive) => (

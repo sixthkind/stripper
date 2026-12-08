@@ -73,3 +73,19 @@ export function ModeSwitch() {
     </>
   );
 }
+
+/** mm / in display units, for every mode. */
+export function UnitsSwitch() {
+  const units = useStore((s) => s.design.units);
+  const update = useStore((s) => s.update);
+  return (
+    <Segmented
+      value={units}
+      onChange={(u) => update({ units: u })}
+      options={[
+        { value: 'mm', label: 'mm' },
+        { value: 'in', label: 'in' },
+      ]}
+    />
+  );
+}

@@ -18,7 +18,7 @@ export type PresetName = 'wave' | 'standing' | 'ripple' | 'perlin' | 'flow' | 'n
 import type { WoodType } from './wood';
 
 /** `bySet` (grid only): one colour per rib set, [0] for the first set and [1] for the second. */
-export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random' | 'bySet';
+export type PaintMode = 'natural' | 'solid' | 'alternate' | 'gradient' | 'palette' | 'random' | 'bySet' | 'sides';
 /** Which surfaces get painted: the visible front edge, the glue faces (seen through gaps), or everything. */
 export type PaintTarget = 'front' | 'sides' | 'all';
 export type GradientDirection = 'across' | 'along' | 'diagonal';
@@ -26,12 +26,11 @@ export type PaintFinish = 'matte' | 'satin' | 'gloss';
 
 export interface Paint {
   mode: PaintMode;
-  /** Colours as #rrggbb. solid: [0]; alternate: [0],[1]; gradient: stops; palette/random: the set. */
+  /**
+   * Colours as #rrggbb. solid: [0]; alternate: [0],[1]; gradient: stops; palette/random: the set;
+   * sides: [left / face A, right / face B, front edges (used when `target` is 'all')].
+   */
   colors: string[];
-  /** Paint the two side faces (strips) or broad faces (ribs) in different colours. */
-  splitSides: boolean;
-  /** Side-face colours when `splitSides` is on: [first face, second face]. */
-  sideColors: string[];
   target: PaintTarget;
   direction: GradientDirection;
   /** Quantise gradients into this many bands (0 = smooth). Handy for mixing discrete batches. */

@@ -10,7 +10,8 @@ import { RoomPreview } from './RoomPreview';
 import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
 import { PdfPreview } from './PdfPreview';
-import { FileMenu, ModeSwitch } from './FileMenu';
+import { FileMenu, ModeSwitch, UnitsSwitch } from './FileMenu';
+import { ChecksBadge } from './Checks';
 import { Segmented } from './fields';
 
 type RibView = '3d' | 'template' | 'room';
@@ -29,10 +30,12 @@ interface Props {
   name: string;
   /** Marks the design as an experiment in the header. */
   experimental?: boolean;
+  /** Shown in the checks dropdown when there are no issues. */
+  okText: string;
 }
 
 /** Header, views and exports shared by the rib-based modes (grid, tri-grid). */
-export function RibAppShell({ issues, panel, bounds, plate, artwork, template, caption, name, experimental }: Props) {
+export function RibAppShell({ issues, panel, bounds, plate, artwork, template, caption, name, experimental, okText }: Props) {
   const storeView = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const hover = useStore((s) => s.hoverStrip);
@@ -54,9 +57,6 @@ export function RibAppShell({ issues, panel, bounds, plate, artwork, template, c
     downloadBlob(new Blob([templateToSvg(template(false), { trueScale: true })], { type: 'image/svg+xml' }), `${stem}-template.svg`);
   const closePreview = useCallback(() => setPreview(false), []);
 
-  const errors = issues.filter((i) => i.severity === 'error').length;
-  const warnings = issues.filter((i) => i.severity === 'warning').length;
-
   return (
     <div className="app">
       <header className="topbar">
@@ -71,14 +71,13 @@ export function RibAppShell({ issues, panel, bounds, plate, artwork, template, c
             { value: 'room', label: 'Preview' },
           ]}
         />
+        <UnitsSwitch />
         {experimental && (
           <span className="badge experiment" title="An experimental design: it works, but it is not one of the main designs">
             Experiment
           </span>
         )}
-        <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
-          {errors ? `${errors} error${errors > 1 ? 's' : ''}` : warnings ? `${warnings} warning${warnings > 1 ? 's' : ''}` : 'All Good'}
-        </span>
+        <ChecksBadge issues={issues} okText={okText} />
         <div className="spacer" />
         <TopbarMenu label="Export">
           <button onClick={() => setPreview(true)} title="Preview the 1:1 cutting layout tiled across printer pages">

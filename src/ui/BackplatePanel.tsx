@@ -3,6 +3,7 @@ import { WOOD_ORDER, WOODS, type WoodType } from '../core/wood';
 import type { PlateBox } from '../core/backplate';
 import type { PaintFinish } from '../core/types';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
+import { Group } from './Section';
 
 export const WOOD_OPTIONS = WOOD_ORDER.map((w) => ({ value: w, label: WOODS[w].label }));
 
@@ -30,7 +31,7 @@ export function BackplatePanel({ plate }: { plate: PlateBox | null }) {
         Mount on a backplate
       </label>
       {bp.enabled && (
-        <>
+        <Group>
           <NumberField label="Board thickness" value={bp.thickness} min={1} max={40} step={0.5} slider length units={units} onChange={(thickness) => set({ thickness })} />
           <NumberField label="Border around piece" value={bp.margin} min={0} max={200} step={1} slider length units={units} onChange={(margin) => set({ margin })} />
           <Segmented
@@ -73,7 +74,7 @@ export function BackplatePanel({ plate }: { plate: PlateBox | null }) {
               </dd>
             </dl>
           )}
-        </>
+        </Group>
       )}
     </>
   );

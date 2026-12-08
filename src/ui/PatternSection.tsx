@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { PatternConfig, PresetParams } from '../core/types';
 import { Segmented } from './fields';
 import { PresetFields } from './PresetFields';
@@ -11,6 +11,55 @@ export const FIELD_LABELS = {
   cy: { label: 'Centre (vertical)', hint: '0 = bottom, 1 = top' },
 };
 
+/** Image picker for a heightmap pattern: load, thumbnail, invert, clear. `children` go under the picker. */
+export function HeightmapInput({
+  pattern,
+  onPattern,
+  hint,
+  children,
+}: {
+  pattern: PatternConfig;
+  onPattern: (patch: Partial<PatternConfig>) => void;
+  /** One line under the picker; longer detail goes in its tooltip. */
+  hint: { text: string; title?: string };
+  children?: ReactNode;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const hm = pattern.heightmap;
+  const thumb = useMemo(() => (hm ? heightmapThumb(hm) : null), [hm]);
+  return (
+    <div className="heightmap">
+      <p className="hint" title={hint.title}>
+        {hint.text}
+      </p>
+      <input
+        type="file"
+        accept="image/*"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            setError(null);
+            onPattern({ heightmap: await loadHeightmap(f) });
+          } catch (err) {
+            setError((err as Error).message);
+          }
+        }}
+      />
+      {error && <p className="err">{error}</p>}
+      {children}
+      <div className="row">
+        {hm && thumb ? <img className="thumb" src={thumb} alt={hm.name} /> : <span className="muted">Using a demo dome until you load an image.</span>}
+        <label className="check">
+          <input type="checkbox" checked={pattern.heightInvert} onChange={(e) => onPattern({ heightInvert: e.target.checked })} />
+          Invert
+        </label>
+        {hm && <button onClick={() => onPattern({ heightmap: null })}>Clear</button>}
+      </div>
+    </div>
+  );
+}
+
 /** Relief pattern for the rib modes: a preset or an image heightmap. */
 export function PatternSection({
   pattern,
@@ -21,9 +70,6 @@ export function PatternSection({
   onPattern: (patch: Partial<PatternConfig>) => void;
   onParams: (patch: Partial<PresetParams>) => void;
 }) {
-  const [hmError, setHmError] = useState<string | null>(null);
-  const hm = pattern.heightmap;
-  const thumb = useMemo(() => (hm ? heightmapThumb(hm) : null), [hm]);
   const kind = pattern.kind === 'heightmap' ? 'heightmap' : 'preset';
   return (
     <>
@@ -38,32 +84,11 @@ export function PatternSection({
       {kind === 'preset' ? (
         <PresetFields pattern={pattern} onPattern={onPattern} onParams={onParams} labels={FIELD_LABELS} />
       ) : (
-        <div className="heightmap">
-          <p className="hint">Brightness sets the depth: white sticks out furthest. The image spans the full width, centred vertically.</p>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              try {
-                setHmError(null);
-                onPattern({ heightmap: await loadHeightmap(f) });
-              } catch (err) {
-                setHmError((err as Error).message);
-              }
-            }}
-          />
-          {hmError && <p className="err">{hmError}</p>}
-          <div className="row">
-            {hm && thumb ? <img className="thumb" src={thumb} alt={hm.name} /> : <span className="muted">Using a demo dome until you load an image.</span>}
-            <label className="check">
-              <input type="checkbox" checked={pattern.heightInvert} onChange={(e) => onPattern({ heightInvert: e.target.checked })} />
-              Invert
-            </label>
-            {hm && <button onClick={() => onPattern({ heightmap: null })}>Clear</button>}
-          </div>
-        </div>
+        <HeightmapInput
+          pattern={pattern}
+          onPattern={onPattern}
+          hint={{ text: 'Brightness sets the depth: white sticks out furthest.', title: 'The image spans the full width, centred vertically.' }}
+        />
       )}
     </>
   );

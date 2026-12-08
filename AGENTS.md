@@ -139,11 +139,14 @@ So the three outputs always match. Drawing builders:
   - `ParamsPanel.tsx`: strips
   - `GridPanel.tsx`: grid
   - `src/experiments/LatticePanel.tsx`: the shared panel for the 60° modes; `TriPanel.tsx` and `HexPanel.tsx` only add their own joint fields
-  - `PatternSection.tsx`: the preset/image pattern section shared by the rib modes
+  - `PatternSection.tsx`: the preset/image pattern section shared by the rib modes, plus `HeightmapInput` (also used by Strips)
   - `PaintPanel.tsx`, `BackplatePanel.tsx`
   - `PresetFields.tsx`: shared preset controls, `PRESET_PARAMS` and `PARAM_META`
   - `fields.tsx`: basic inputs
-- `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) and `ModeSwitch` (Strips / Grid, plus the Experiments menu built from `EXPERIMENTS`). `PdfPreview.tsx` is the PDF preview dialog.
+  - `Section.tsx`: `TabbedPanel` (the panel's `<aside>`: one tab per `Section` child, the active tab remembered in localStorage under `stripart.tab`), `Section` (one tab), `Sub` (collapsed "advanced" group) and `Group` (indents options under the checkbox that enables them)
+  - Every panel has the same tabs in the same order: Size (with a Cutting heading for sheet stock, kerf, radius and clearances), Pattern, Shape, Finish, Mounts. Put new fields in one of them, and keep `Section`s as direct children of `TabbedPanel`.
+- `Checks.tsx`: `ChecksBadge`, the top-bar status badge that opens the issues list (`ChecksList`). Checks are not in the side panel; each app passes its `okText`.
+- `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) `ModeSwitch` (Strips / Grid, plus the Experiments menu built from `EXPERIMENTS`) and `UnitsSwitch` (mm / in). `PdfPreview.tsx` is the PDF preview dialog.
 
 ## Conventions
 
@@ -184,7 +187,7 @@ So the three outputs always match. Drawing builders:
   3. Add a store action if needed, then the UI field in the right panel.
   4. Add a test.
 - **New pattern preset:** add it to `core/patterns/presets.ts` and the `PresetName` type, then to `PRESET_PARAMS` and `PARAM_META` in `ui/PresetFields.tsx`.
-- **New check:** return an `Issue` from `core/validate.ts` (strips) or `core/gridValidate.ts` (grid). It shows up automatically in the Checks list.
+- **New check:** return an `Issue` from `core/validate.ts` (strips) or `core/gridValidate.ts` (grid). It shows up automatically in the Checks dropdown on the top-bar badge.
 - **New template element:** push `Prim`s with an existing `PrimClass`. The screen, SVG and PDF renderers need no changes.
 - **New experiment:** put it in `src/experiments/` (see `index.tsx` and `IDEAS.md`, which lists pattern ideas and the rules for what is buildable). Register it in `EXPERIMENTS`. Move it out to `core`/`ui` only if it becomes a main design.
 - **New mode:** follow Grid or Tri-grid. It needs:

@@ -32,7 +32,8 @@ export function HexApp() {
       name="Hex"
       experimental
       issues={issues}
-      panel={<HexPanel plan={plan} nest={nest} issues={issues} plate={plate} />}
+      panel={<HexPanel plan={plan} nest={nest} plate={plate} />}
+      okText="No problems: every joint has enough material, the cells are open enough and every rib fits on the sheet."
       bounds={plan.bounds}
       plate={plate}
       artwork={(interactive) => (

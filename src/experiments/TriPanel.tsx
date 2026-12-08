@@ -2,12 +2,11 @@ import { useStore } from '../state/store';
 import { layerLetters } from './lattice';
 import type { TriNest, TriPlan } from './tri';
 import { MIN_SLOT_MATERIAL } from '../core/gridValidate';
-import type { Issue } from '../core/validate';
 import type { PlateBox } from '../core/backplate';
 import { fmtLen, NumberField } from '../ui/fields';
 import { LatticePanel } from './LatticePanel';
 
-export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: TriNest; issues: Issue[]; plate: PlateBox | null }) {
+export function TriPanel({ plan, nest, plate }: { plan: TriPlan; nest: TriNest; plate: PlateBox | null }) {
   const s = useStore();
   const u = s.design.units;
   const g = s.design.tri;
@@ -18,13 +17,11 @@ export function TriPanel({ plan, nest, issues, plate }: { plan: TriPlan; nest: T
       g={g}
       plan={plan}
       nest={nest}
-      issues={issues}
       plate={plate}
       up={up}
       onPattern={s.updateTriPattern}
       onParams={s.updateTriParams}
       layerHint={`Back to front at each joint: ${L.back} (back), ${L.middle} (middle), ${L.front} (front).`}
-      okText="No problems: every joint band has enough material, the cells are open enough and every rib fits on the sheet."
       jointFields={
         <>
           <NumberField

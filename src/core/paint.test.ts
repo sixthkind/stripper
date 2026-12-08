@@ -62,16 +62,17 @@ describe('paint schemes', () => {
     expect(gradientAt([A, B], 0)).toBe(A);
   });
 
-  it('can paint the two side faces different colours', () => {
-    const p = P({ mode: 'alternate', colors: [A, B], splitSides: true, sideColors: [C, B] });
+  it('the sides scheme paints the two side faces different colours', () => {
+    const p = P({ mode: 'sides', colors: [C, B, A], target: 'sides' });
     expect(sideColours(p)).toEqual([C, B]);
     expect(paintAt(p, 0, 10, 0.5, 0)).toBe(C);
-    expect(paintAt(p, 0, 10, 0.5, 1)).toBe(B);
-    expect(paintAt(p, 0, 10, 0.5)).toBe(A); // the front still follows the scheme
-    expect(paintAt(P({ mode: 'solid', colors: [A], splitSides: true, sideColors: [C, B] }), 0, 10, 0.5, 1)).toBe(B);
+    expect(paintAt(p, 3, 10, 0.5, 1)).toBe(B);
+    expect(paintAt(p, 0, 10, 0.5)).toBeNull(); // front edges stay natural
+    expect(paintAt({ ...p, target: 'all' }, 0, 10, 0.5)).toBe(A); // unless every surface is painted
+    expect(paintSchedule(p, 5)).toEqual([]);
   });
 
-  it('uses the scheme on both sides when split sides is off', () => {
+  it('other schemes paint both sides the same', () => {
     const p = P({ mode: 'solid', colors: [A] });
     expect(sideColours(p)).toBeNull();
     expect(paintAt(p, 0, 10, 0.5, 1)).toBe(A);
@@ -107,13 +108,24 @@ describe('paint in exports', () => {
   it('old project files get default paint', () => {
     const d = parseDesign(JSON.stringify({ design: { pitch: 30 } }));
     expect(d.paint.mode).toBe('natural');
-    expect(d.paint.splitSides).toBe(false);
-    expect(d.paint.sideColors).toHaveLength(2);
+    expect(d.paint.colors.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('old split-sides saves load as the sides scheme', () => {
+    const old = { mode: 'solid', colors: [A], target: 'all', splitSides: true, sideColors: [C, B] };
+    const d = parseDesign(JSON.stringify({ design: { paint: old, grid: { paint: { ...old, target: 'sides' } } } }));
+    expect(d.paint).toMatchObject({ mode: 'sides', colors: [C, B, A], target: 'all' });
+    expect(d.grid.paint).toMatchObject({ mode: 'sides', colors: [C, B], target: 'sides' });
+    expect('splitSides' in d.paint).toBe(false);
+    // Split sides did nothing with only the front edges painted, so that keeps its scheme.
+    const front = parseDesign(JSON.stringify({ design: { paint: { ...old, target: 'front' } } }));
+    expect(front.paint).toMatchObject({ mode: 'solid', colors: [A] });
+    expect('sideColors' in front.paint).toBe(false);
   });
 
   it('two swatches per strip and a schedule when the sides differ', () => {
     const d = defaultDesign();
-    d.paint = P({ mode: 'solid', colors: [A], target: 'sides', splitSides: true, sideColors: [A, B] });
+    d.paint = P({ mode: 'sides', colors: [A, B], target: 'sides' });
     const plan = buildCutPlan(d);
     const t = buildTemplate(d, plan, { fills: false, kerfLines: false });
     const text = t.prims.filter((p) => p.k === 'text').map((p) => (p as { text: string }).text).join('\n');

@@ -1,4 +1,4 @@
-import { paintAt, sideColours, variesAlongStrip } from './paint';
+import { paintAt, variesAlongStrip } from './paint';
 import type { GridPlan, RibSet } from './grid';
 import type { Paint } from './types';
 
@@ -6,7 +6,7 @@ import type { Paint } from './types';
  * Paint colour for a rib, or null for natural wood. `index` counts along the rib's own set
  * (a gradient "across" is one shade per rib); `v` is how far up the piece the point is
  * (0 = bottom, 1 = top), used by gradients along and diagonal. Scheme "bySet" gives each set
- * one colour. Pass `side` (0 or 1) for a broad face when the two faces are painted separately.
+ * one colour. Pass `side` (0 or 1) for a broad face; scheme "sides" paints the two faces differently.
  */
 export function ribPaintAt(
   p: Paint,
@@ -18,8 +18,6 @@ export function ribPaintAt(
 ): string | null {
   if (p.mode === 'natural') return null;
   if (p.mode === 'bySet') {
-    const sides = side !== undefined ? sideColours(p) : null;
-    if (sides) return sides[Math.abs(Math.round(side ?? 0)) % 2];
     const c = p.colors.length ? p.colors : ['#ffffff'];
     return set === 'rows' ? c[0] : c[1] ?? c[0];
   }

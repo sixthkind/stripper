@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+interface Props {
+  label: ReactNode;
+  active?: boolean;
+  children: ReactNode;
+  /** Replaces the trigger's default class (e.g. to style it as a badge). */
+  triggerClassName?: string;
+  panelClassName?: string;
+  /** Close when anything inside the panel is clicked (default). Off for panels that are read, not picked from. */
+  closeOnSelect?: boolean;
+  title?: string;
+}
+
 /** Small dropdown for the top bar. Closes on outside click, Escape, or item selection. */
-export function TopbarMenu({ label, active, children }: { label: string; active?: boolean; children: ReactNode }) {
+export function TopbarMenu({ label, active, children, triggerClassName, panelClassName, closeOnSelect = true, title }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -25,9 +37,10 @@ export function TopbarMenu({ label, active, children }: { label: string; active?
     <div className="topbar-menu" ref={ref}>
       <button
         type="button"
-        className={active ? 'menu-trigger active' : 'menu-trigger'}
+        className={triggerClassName ?? (active ? 'menu-trigger active' : 'menu-trigger')}
         aria-haspopup="true"
         aria-expanded={open}
+        title={title}
         onClick={() => setOpen((o) => !o)}
       >
         {label}
@@ -36,7 +49,7 @@ export function TopbarMenu({ label, active, children }: { label: string; active?
         </span>
       </button>
       {open && (
-        <div className="menu-panel" onClick={() => setOpen(false)}>
+        <div className={panelClassName ? `menu-panel ${panelClassName}` : 'menu-panel'} onClick={closeOnSelect ? () => setOpen(false) : undefined}>
           {children}
         </div>
       )}

@@ -1,16 +1,15 @@
 import { useStore } from '../state/store';
 import type { GridNest, GridPlan } from '../core/grid';
 import { MIN_SLOT_MATERIAL } from '../core/gridValidate';
-import type { Issue } from '../core/validate';
 import type { PlateBox } from '../core/backplate';
 import type { GridDesign } from '../core/types';
-import { fmtLen, NumberField, Segmented, Select } from './fields';
-import { Section } from './ParamsPanel';
+import { fmtLen, NumberField, Select } from './fields';
+import { Section, TabbedPanel } from './Section';
 import { PaintPanel } from './PaintPanel';
 import { PatternSection } from './PatternSection';
 import { BackplatePanel, WOOD_OPTIONS, WoodSwatch } from './BackplatePanel';
 
-export function GridPanel({ plan, nest, issues, plate }: { plan: GridPlan; nest: GridNest; issues: Issue[]; plate: PlateBox | null }) {
+export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNest; plate: PlateBox | null }) {
   const s = useStore();
   const d = s.design;
   const g = d.grid;
@@ -21,20 +20,11 @@ export function GridPanel({ plan, nest, issues, plate }: { plan: GridPlan; nest:
   const diag = plan.diagonal;
   const longest = (ribs: GridPlan['rows']) => Math.max(0, ...ribs.map((r) => r.length));
   const slotMax = Math.max(MIN_SLOT_MATERIAL, g.baseDepth - MIN_SLOT_MATERIAL);
+  const setNames: [string, string] = diag ? ['Rising ribs', 'Falling ribs'] : ['Horizontal ribs', 'Vertical ribs'];
 
   return (
-    <aside className="panel">
+    <TabbedPanel>
       <Section title="Size">
-        <div className="row">
-          <Segmented
-            value={u}
-            onChange={(units) => s.update({ units })}
-            options={[
-              { value: 'mm', label: 'mm' },
-              { value: 'in', label: 'in' },
-            ]}
-          />
-        </div>
         <NumberField label="Width" value={g.width} min={50} length units={u} onChange={(width) => up({ width })} />
         <NumberField label="Height" value={g.height} min={50} length units={u} onChange={(height) => up({ height })} />
         <NumberField
@@ -67,11 +57,41 @@ export function GridPanel({ plan, nest, issues, plate }: { plan: GridPlan; nest:
             {fmtLen(Math.min(...[...plan.rows, ...plan.cols].map((r) => r.minDepth)), u)} to {fmtLen(plan.bounds.max[2], u)}
           </dd>
         </dl>
+
+        <h3 className="panel-heading">Cutting</h3>
+        <NumberField label="Sheet length (ribs run along this)" value={g.sheet.width} min={100} length units={u} onChange={(width) => up({ sheet: { ...g.sheet, width } })} />
+        <NumberField label="Sheet width" value={g.sheet.height} min={50} length units={u} onChange={(height) => up({ sheet: { ...g.sheet, height } })} />
+        <NumberField label="Saw kerf" value={g.kerf} min={0} step={0.1} length units={u} onChange={(kerf) => up({ kerf })} hint="Material removed by each cut" />
+        <NumberField label="Min cut radius" value={g.minRadius} min={0} step={1} length units={u} onChange={(minRadius) => up({ minRadius })} hint="Tightest curve your saw can follow" />
+        <NumberField label="Slot clearance" value={g.clearance} min={0} max={2} step={0.05} length units={u} onChange={(clearance) => up({ clearance })} hint={`Slot width = thickness + clearance = ${fmtLen(plan.slotWidth, u)}`} />
+        <dl className="derived">
+          <dt>Blanks</dt>
+          <dd>
+            {plan.rows.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.rows), u)} × {fmtLen(nest.blankHeight.rows, u)}
+            <br />
+            {plan.cols.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.cols), u)} × {fmtLen(nest.blankHeight.cols, u)}
+          </dd>
+          <dt>Sheets</dt>
+          <dd>{nest.sheets}</dd>
+        </dl>
       </Section>
 
-      <Section title="Depth & joints">
+      <Section title="Pattern">
+        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} />
+      </Section>
+
+      <Section title="Shape">
         <NumberField label="Base depth" value={g.baseDepth} min={5} step={1} slider length units={u} onChange={(baseDepth) => up({ baseDepth })} hint="Shallowest point of the relief, measured from the wall" />
         <NumberField label="Relief" value={g.relief} min={0} max={Math.max(200, g.relief)} step={1} slider length units={u} onChange={(relief) => up({ relief })} hint="Extra depth where the pattern is highest" />
+        <Select
+          label="Unbroken across the front"
+          value={g.frontSet}
+          onChange={(frontSet) => up({ frontSet })}
+          options={[
+            { value: 'rows', label: setNames[0] },
+            { value: 'cols', label: setNames[1] },
+          ]}
+        />
         <NumberField
           label="Slot height"
           value={g.slotHeight}
@@ -87,79 +107,30 @@ export function GridPanel({ plan, nest, issues, plate }: { plan: GridPlan; nest:
         <button onClick={() => up({ slotHeight: Math.round(g.baseDepth / 2) })} title="Half the base depth: equal material on both ribs at the shallowest crossing">
           Set slot height to half the base depth
         </button>
-        <NumberField label="Slot clearance" value={g.clearance} min={0} max={2} step={0.05} length units={u} onChange={(clearance) => up({ clearance })} hint={`Slot width = thickness + clearance = ${fmtLen(plan.slotWidth, u)}`} />
-        <Select
-          label="Unbroken across the front"
-          value={g.frontSet}
-          onChange={(frontSet) => up({ frontSet })}
-          options={[
-            { value: 'rows', label: diag ? 'Rising ribs' : 'Horizontal ribs' },
-            { value: 'cols', label: diag ? 'Falling ribs' : 'Vertical ribs' },
-          ]}
-        />
       </Section>
 
-      <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} />
-      </Section>
-
-      <Section title="Sheet & cutting">
-        <NumberField label="Sheet length (ribs run along this)" value={g.sheet.width} min={100} length units={u} onChange={(width) => up({ sheet: { ...g.sheet, width } })} />
-        <NumberField label="Sheet width" value={g.sheet.height} min={50} length units={u} onChange={(height) => up({ sheet: { ...g.sheet, height } })} />
-        <NumberField label="Saw kerf" value={g.kerf} min={0} step={0.1} length units={u} onChange={(kerf) => up({ kerf })} />
-        <NumberField label="Min cut radius" value={g.minRadius} min={0} step={1} length units={u} onChange={(minRadius) => up({ minRadius })} hint="Tightest curve your saw can follow" />
-        <dl className="derived">
-          <dt>Blanks</dt>
-          <dd>
-            {plan.rows.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.rows), u)} × {fmtLen(nest.blankHeight.rows, u)}
-            <br />
-            {plan.cols.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.cols), u)} × {fmtLen(nest.blankHeight.cols, u)}
-          </dd>
-          <dt>Sheets</dt>
-          <dd>{nest.sheets}</dd>
-        </dl>
-      </Section>
-
-      <Section title="Wood">
-        <div className="row">
-          <Select label={diag ? 'Rising ribs' : 'Horizontal ribs'} value={g.woodRows} onChange={(woodRows) => up({ woodRows })} options={WOOD_OPTIONS} />
-          <WoodSwatch wood={g.woodRows} />
-        </div>
-        <div className="row">
-          <Select label={diag ? 'Falling ribs' : 'Vertical ribs'} value={g.woodCols} onChange={(woodCols) => up({ woodCols })} options={WOOD_OPTIONS} />
-          <WoodSwatch wood={g.woodCols} />
-        </div>
-      </Section>
-
-      <Section title="Paint" open={g.paint.mode !== 'natural'}>
+      <Section title="Finish">
         <PaintPanel
           stripCount={Math.max(plan.rows.length, plan.cols.length)}
-          grid={{ paint: g.paint, update: s.updateGridPaint, setNames: diag ? ['Rising ribs', 'Falling ribs'] : ['Horizontal ribs', 'Vertical ribs'] }}
+          grid={{ paint: g.paint, update: s.updateGridPaint, setNames }}
+          woodFields={
+            <>
+              <div className="row">
+                <Select label={`Wood: ${setNames[0].toLowerCase()}`} value={g.woodRows} onChange={(woodRows) => up({ woodRows })} options={WOOD_OPTIONS} />
+                <WoodSwatch wood={g.woodRows} />
+              </div>
+              <div className="row">
+                <Select label={`Wood: ${setNames[1].toLowerCase()}`} value={g.woodCols} onChange={(woodCols) => up({ woodCols })} options={WOOD_OPTIONS} />
+                <WoodSwatch wood={g.woodCols} />
+              </div>
+            </>
+          }
         />
       </Section>
 
-      <Section title="Backplate" open={d.backplate.enabled}>
+      <Section title="Mounts">
         <BackplatePanel plate={plate} />
       </Section>
-
-      <Section title={`Checks${issues.length ? ` (${issues.length})` : ''}`}>
-        {issues.length === 0 ? (
-          <p className="ok">No problems: every joint has enough material, the cells are open enough and every rib fits on the sheet.</p>
-        ) : (
-          <ul className="issues">
-            {issues.map((i, n) => (
-              <li
-                key={n}
-                className={i.severity}
-                onMouseEnter={() => i.strip !== undefined && s.setHoverStrip(i.strip)}
-                onMouseLeave={() => s.setHoverStrip(null)}
-              >
-                {i.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-    </aside>
+    </TabbedPanel>
   );
 }

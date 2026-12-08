@@ -19,7 +19,8 @@ import { RoomPreview } from './RoomPreview';
 import { Artwork3D } from './Artwork3D';
 import { TemplateView } from './TemplateView';
 import { TopbarMenu } from './TopbarMenu';
-import { FileMenu, ModeSwitch } from './FileMenu';
+import { FileMenu, ModeSwitch, UnitsSwitch } from './FileMenu';
+import { ChecksBadge } from './Checks';
 import { GridApp } from './GridApp';
 import { EXPERIMENTS } from '../experiments';
 import { Segmented } from './fields';
@@ -222,9 +223,6 @@ function StripApp() {
         : { gridTemplateColumns: `minmax(0, ${splitRatio}fr) ${SPLIT_HANDLE}px minmax(0, ${1 - splitRatio}fr)`, gridTemplateRows: '1fr' }
       : undefined;
 
-  const errors = issues.filter((i) => i.severity === 'error').length;
-  const warnings = issues.filter((i) => i.severity === 'warning').length;
-
   return (
     <div className="app">
       <header className="topbar">
@@ -243,9 +241,8 @@ function StripApp() {
             { value: 'room', label: 'Preview' },
           ]}
         />
-        <span className={errors ? 'badge error' : warnings ? 'badge warning' : 'badge ok'}>
-          {errors ? `${errors} error${errors > 1 ? 's' : ''}` : warnings ? `${warnings} warning${warnings > 1 ? 's' : ''}` : 'All Good'}
-        </span>
+        <UnitsSwitch />
+        <ChecksBadge issues={issues} okText="No problems: every strip is wide enough and every cut is within the saw's radius." />
         <div className="spacer" />
         <TopbarMenu label="Export">
           <button onClick={() => setPreview('template')} title="Preview the 1:1 cutting template tiled across printer pages">
@@ -275,7 +272,7 @@ function StripApp() {
         </TopbarMenu>
         <FileMenu />
       </header>
-      <ParamsPanel plan={plan} issues={issues} plate={plate} assembly={assembly} />
+      <ParamsPanel plan={plan} plate={plate} assembly={assembly} />
       <main ref={viewsRef} className={`views ${view}`} style={splitStyle}>
         {view === 'room' && (
           <RoomPreview bounds={bounds} plate={plate}>

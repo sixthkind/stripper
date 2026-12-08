@@ -34,7 +34,7 @@ Switch **Strips | Grid** in the top bar to design a different kind of piece: two
 - **Settings**: finished width and height, measured ply thickness, number of horizontal and vertical ribs, base depth plus relief, slot height and clearance, which set runs unbroken across the front, and a pattern (the same presets, or an image heightmap).
 - **Built to be buildable**: every slot bottom sits at the same height above the back, and each set's slots are in the same places on every rib. Every blank in a set is ripped to the same height. So you can clamp a whole set into a stack and gang-cut all its slots at once, before cutting any curves.
 - **Rotate grid 45°**: turns both sets to ±45° inside the same width × height rectangle, so the piece is still a square (or whatever rectangle you set) and the ribs become shorter toward the corners. Rib lengths are worked out for you. Ribs that would be held by fewer than two joints are left out, and the ends are cut square, so the edge is stepped. Each blank carries a centre tick, and every set's slots are at the same offsets from it, so a set can still be stacked on the ticks and gang-cut.
-- **Paint**: the same schemes as Strips (solid, two-colour alternate, gradient, palette, random, shuffle) plus **One colour per rib set**, which gives the two sets their own colours. Choose whether the cut edges, the rib faces or the whole rib is painted, matte/satin/gloss, and stain (grain shows through). The 3D view and the room preview show it, and the template gets a colour swatch on every blank plus a colour schedule listing which ribs get which colour. Paint after cutting and before assembly, and keep the slot walls thin or masked, since each coat thickens the joint.
+- **Paint**: the same schemes as Strips (solid, two-colour alternate, gradient, palette, random, shuffle) plus **One colour per rib set**, which gives the two sets their own colours, and **Different colour each side** (face A / face B of every rib). Choose whether the cut edges, the rib faces or the whole rib is painted, matte/satin/gloss, and stain (grain shows through). The 3D view and the room preview show it, and the template gets a colour swatch on every blank plus a colour schedule listing which ribs get which colour. Paint after cutting and before assembly, and keep the slot walls thin or masked, since each coat thickens the joint.
 - **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
 - **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, and ribs that don't fit on the sheet.
 
@@ -61,8 +61,10 @@ Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular h
 - **Template and checks**: the same nested-blank layout as the other rib modes, with the crossing rib named at every slot. Checks cover material above and below the slots, material between slots, triangle openings, overhang limits, saw radius and sheet fit.
 
 ## Config
-  
-- **Dimensions**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness and saw kerf are inputs in both modes. Units can be mm or inches.
+
+The side panel has the same tabs in every mode: **Size** (including the cutting settings: sheet stock, kerf, saw radius, clearances), **Pattern**, **Shape**, **Finish** (wood and paint) and **Mounts** (spacers, rails, supports and the backplate). The panel remembers the last tab you used, and the left/right arrow keys move between tabs. The mm / in switch is in the top bar.
+
+- **Size**: start from the **sheet** (W × L, with the strip count worked out for you) or from the **finished piece** (with the sheet size worked out for you). Thickness is an input in both modes; saw kerf, minimum strip width and minimum cut radius are under the **Cutting** heading of the same tab. Units can be mm or inches.
 - **Strip depth and amplitude**: the mean strip width sets the mean depth. Amplitude sets how far each cut swings from straight, which controls how deep the relief is.
 - **Gap between strips**: a slider that spaces the strips apart in the finished piece (with spacers). The pattern is laid out across the finished piece in real millimetres, so gaps leave out slices of it instead of stretching it:
   - in *sheet* mode the piece gets wider
@@ -82,12 +84,13 @@ Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular h
   - two-colour alternate
   - gradient: across the strips, along them, or diagonal; smooth or in a set number of steps
   - palette repeat
-  - random from a palette, with no two neighbours alike.
+  - random from a palette, with no two neighbours alike
+  - different colour each side: one colour on every left face and another on every right face, with an optional third colour for the front edges.
 
-  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. When painting side faces you can give the two faces different colours; grid ribs get the same choice for their two broad faces. There are starter palettes. The template puts a colour swatch on each strip and lists which strips (and faces) get which colour, so you can paint in batches.
+  Colour bands can be several strips wide. You can paint the front edges, the side faces (which show through gaps) or the whole strip, in a matte, satin or gloss finish, or as a translucent stain. There are starter palettes. The template puts a colour swatch on each strip and lists which strips (and faces) get which colour, so you can paint in batches.
 - **Wood types**: maple (lightest), birch ply, pine, oak, cherry, walnut or wenge (darkest), for the strips and the backplate. Each sets the colour of the face veneer, the plywood layers and the grain. The strips' wood also shows through a stain.
 - **Backplate**: an optional board behind the piece, with a set thickness and border. Its surface can be wood (any of the wood types) or painted (colour plus matte/satin/gloss finish). It shows in the 3D view, and its cut size appears in the panel and on the cutting template. With *Rest on back*, the strips' contact points sit exactly on the board.
-- **Checks**: flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
+- **Checks**: click the status badge in the top bar to see them. Hovering a check highlights its strip. Flags strips narrower than the minimum width, cuts that cross, cuts tighter than your saw's radius, and a sheet that is too small.
 - **Export**:
   - a true-scale **SVG** in mm, for a laser, CNC or plotter
   - a **tiled PDF** (A4, A3 or Letter) with a 100 mm test square, crop marks, overlap guides and an assembly map.

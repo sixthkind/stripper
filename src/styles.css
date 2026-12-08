@@ -34,15 +34,29 @@ button:disabled { opacity: .5; cursor: default; }
 .topbar h1 { font-size: 15px; margin: 0 8px 0 0; }
 .spacer { flex: 1; }
 .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
+button.badge { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+button.badge:hover { filter: brightness(1.08); }
+button.badge .caret { font-size: 9px; opacity: .8; }
 .badge.experiment { background: #7b5ea7; }
 .badge.ok { background: var(--ok); color: #fff; } .badge.warning { background: var(--warn); } .badge.error { background: var(--err); }
 
 .panel { grid-area: panel; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding-bottom: 24px; }
-.section { border-bottom: 1px solid var(--line); }
-.section > summary { padding: 10px 14px; font-weight: 600; cursor: pointer; user-select: none; }
-.section-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
-details.sub > summary { cursor: pointer; color: var(--muted); margin: 4px 0; }
-details.sub { display: flex; flex-direction: column; gap: 8px; }
+.panel-tabs {
+  position: sticky; top: 0; z-index: 2; display: grid;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.panel-tabs button {
+  border: 0; border-radius: 0; background: none; padding: 10px 2px 8px;
+  font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.panel-tabs button:hover { color: inherit; background: var(--bg); }
+.panel-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.section-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.panel-heading { margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+details.sub > summary { cursor: pointer; color: var(--muted); font-size: 12px; margin: 2px 0; }
+details.sub[open] > summary { margin-bottom: 6px; }
+.sub-group { display: flex; flex-direction: column; gap: 7px; margin-left: 4px; padding-left: 10px; border-left: 2px solid var(--line); }
 
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field-label { color: var(--muted); font-size: 12px; }
@@ -82,6 +96,7 @@ details.sub { display: flex; flex-direction: column; gap: 8px; }
   border: 0; border-radius: 5px; padding: 6px 10px; background: none;
 }
 .menu-panel button:hover { background: var(--bg); }
+.menu-panel.checks-popover { width: min(380px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; padding: 8px; }
 
 .derived { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0 0; padding: 8px; background: var(--bg); border-radius: 6px; }
 .derived dt { color: var(--muted); } .derived dd { margin: 0; font-weight: 600; text-align: right; }

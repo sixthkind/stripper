@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
 import { useStore } from '../state/store';
 import { gradientAt, PALETTES } from '../core/paint';
 import type { GradientDirection, Paint, PaintFinish, PaintMode, PaintTarget } from '../core/types';
 import { NumberField, Segmented, Select } from './fields';
 import { WOOD_OPTIONS, WoodSwatch } from './BackplatePanel';
+import { Sub } from './Section';
 import type { WoodType } from '../core/wood';
 
 const MODES: { value: PaintMode; label: string; hint: string }[] = [
@@ -13,6 +15,7 @@ const MODES: { value: PaintMode; label: string; hint: string }[] = [
   { value: 'palette', label: 'Palette repeat', hint: 'Cycle through a list of colours in order' },
   { value: 'random', label: 'Random from palette', hint: 'Each strip picks a colour from the palette (no two neighbours alike)' },
   { value: 'bySet', label: 'One colour per rib set', hint: 'The first set of ribs gets the first colour, the second set the second' },
+  { value: 'sides', label: 'Different colour each side', hint: 'One colour on every left face and another on every right face' },
 ];
 
 /** How many colour slots each mode uses: [min, max]. */
@@ -24,6 +27,7 @@ const SLOTS: Record<PaintMode, [number, number]> = {
   palette: [2, 12],
   random: [2, 12],
   bySet: [2, 2],
+  sides: [3, 3],
 };
 
 const FILL = ['#1f3b57', '#e8b04a', '#c8553d', '#f2ece0'];
@@ -48,9 +52,11 @@ interface PaintPanelProps {
   stripCount: number;
   /** Paint another part of the design (the grid's ribs) instead of the strips. */
   grid?: { paint: Paint; update: (patch: Partial<Paint>) => void; setNames: [string, string] };
+  /** Wood pickers shown above the paint scheme (the rib modes pick a wood per set). */
+  woodFields?: ReactNode;
 }
 
-export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
+export function PaintPanel({ stripCount, grid, woodFields }: PaintPanelProps) {
   const stripPaint = useStore((s) => s.design.paint);
   const gap = useStore((s) => s.design.gap);
   const stripUpdate = useStore((s) => s.updatePaint);
@@ -68,23 +74,26 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
     next[i] = hex;
     update({ colors: next });
   };
-  const sideColors = pad(paint.sideColors ?? [], 2).slice(0, 2);
-  const setSideColor = (i: number, hex: string) => {
-    const next = [...sideColors];
-    next[i] = hex;
-    update({ sideColors: next });
-  };
-  const faceNames = grid ? ['Face A', 'Face B'] : ['Left face', 'Right face'];
+  const sides = mode === 'sides';
+  const colorNames = [...(grid ? ['Face A', 'Face B'] : ['Left face', 'Right face']), grid ? 'Cut edges' : 'Front edges'];
 
   return (
     <>
+      {woodFields}
       <Select
         label="Paint scheme"
         value={mode}
-        onChange={(m) => update({ mode: m, colors: pad(paint.colors, SLOTS[m][0]) })}
+        onChange={(m) =>
+          update({
+            mode: m,
+            colors: pad(paint.colors, SLOTS[m][0]),
+            // The sides scheme has nothing to paint on the front edges alone.
+            ...(m === 'sides' && paint.target === 'front' ? { target: 'sides' as const } : {}),
+          })
+        }
         options={MODES.filter((m) => grid || m.value !== 'bySet').map((m) => ({ value: m.value, label: m.label }))}
       />
-      <p className="hint">{(MODES.find((m) => m.value === mode)?.hint ?? '').replace(/strip/g, noun)}</p>
+      <p className="hint">{grid && sides ? 'One colour on face A of every rib and another on face B' : (MODES.find((m) => m.value === mode)?.hint ?? '').replace(/strip/g, noun)}</p>
       {!grid && (mode === 'natural' || paint.stain) && (
         <div className="row">
           <Select<WoodType>
@@ -97,9 +106,25 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
         </div>
       )}
 
+      {sides && (
+        <div className="row">
+          {colors.slice(0, paint.target === 'all' ? 3 : 2).map((c, i) => (
+            <label key={i} className="field">
+              <span className="field-label">{colorNames[i]}</span>
+              <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} title={c} />
+            </label>
+          ))}
+        </div>
+      )}
+      {sides && !grid && gap === 0 && (
+        <p className="hint" title="Side faces are glued together unless you add a gap between strips.">
+          With no gap between strips, the side faces only show at the outer edges.
+        </p>
+      )}
+
       {mode !== 'natural' && (
         <>
-          <div className="swatches">
+          {!sides && <div className="swatches">
             {shown.map((c, i) => (
               <span key={i} className="swatch-edit">
                 <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} title={mode === 'bySet' && grid ? `${grid.setNames[i]}: ${c}` : c} />
@@ -120,7 +145,7 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
                 ⇄
               </button>
             )}
-          </div>
+          </div>}
           {mode === 'bySet' && grid && (
             <p className="hint">
               {grid.setNames[0]}: first colour. {grid.setNames[1]}: second.
@@ -128,7 +153,7 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
           )}
           <Preview paint={{ ...paint, colors: shown }} />
 
-          {maxSlots > 2 && (
+          {maxSlots > 2 && !sides && (
             <Select
               label="Start from palette"
               value=""
@@ -178,53 +203,34 @@ export function PaintPanel({ stripCount, grid }: PaintPanelProps) {
             <button onClick={() => update({ seed: 1 + Math.floor(Math.random() * 9999) })}>🎲 Shuffle colours</button>
           )}
 
-          <Select<PaintTarget>
-            label="Paint which surfaces"
-            value={paint.target}
-            onChange={(target) => update({ target })}
-            options={
-              grid
-                ? [
-                    { value: 'front', label: 'Cut edges (relief and rib edges)' },
-                    { value: 'sides', label: 'Rib faces (seen through the cells)' },
-                    { value: 'all', label: 'Whole rib' },
-                  ]
-                : [
-                    { value: 'front', label: 'Front edges (the visible relief)' },
-                    { value: 'sides', label: 'Side faces (show through gaps / at angles)' },
-                    { value: 'all', label: 'Whole strip' },
-                  ]
-            }
-          />
-          {!grid && paint.target === 'sides' && gap === 0 && (
-            <p className="hint">Side faces are glued together unless you add a gap between strips. Without one, the colour only shows at the outer edges.</p>
-          )}
-          {paint.target !== 'front' && (
-            <>
-              <label className="check" title="Paint the two faces in different colours instead of one colour on both">
-                <input type="checkbox" checked={paint.splitSides} onChange={(e) => update({ splitSides: e.target.checked })} />
-                Different colour on each {grid ? 'rib face' : 'side face'}
-              </label>
-              {paint.splitSides && (
-                <>
-                  <div className="row">
-                    {faceNames.map((label, i) => (
-                      <label key={label} className="field">
-                        <span className="field-label">{label}</span>
-                        <input type="color" value={sideColors[i]} onChange={(e) => setSideColor(i, e.target.value)} title={sideColors[i]} />
-                      </label>
-                    ))}
-                  </div>
-                  <p className="hint">
-                    {grid
-                      ? 'One broad face of every rib gets the first colour, the other face the second.'
-                      : 'All left faces get the first colour, all right faces the second.'}{' '}
-                    This replaces the scheme on those faces{paint.target === 'all' ? '; the other surfaces keep it' : ''}.
-                  </p>
-                </>
-              )}
-            </>
-          )}
+          <Sub title="Surfaces" open={paint.target !== 'front'}>
+            <Select<PaintTarget>
+              label="Paint which surfaces"
+              value={sides && paint.target === 'front' ? 'sides' : paint.target}
+              onChange={(target) => update({ target })}
+              options={
+                sides
+                  ? [
+                      { value: 'sides', label: grid ? 'Rib faces only' : 'Side faces only' },
+                      { value: 'all', label: grid ? 'Rib faces and cut edges (third colour)' : 'Side faces and front edges (third colour)' },
+                    ]
+                  : grid
+                    ? [
+                        { value: 'front', label: 'Cut edges (relief and rib edges)' },
+                        { value: 'sides', label: 'Rib faces (seen through the cells)' },
+                        { value: 'all', label: 'Whole rib' },
+                      ]
+                    : [
+                        { value: 'front', label: 'Front edges (the visible relief)' },
+                        { value: 'sides', label: 'Side faces (show through gaps / at angles)' },
+                        { value: 'all', label: 'Whole strip' },
+                      ]
+              }
+            />
+            {!grid && !sides && paint.target === 'sides' && gap === 0 && (
+              <p className="hint" title="Side faces are glued together unless you add a gap between strips.">With no gap between strips, this only shows at the outer edges.</p>
+            )}
+          </Sub>
           <div className="row">
             <Segmented<PaintFinish>
               value={paint.finish}

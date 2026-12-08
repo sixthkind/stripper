@@ -80,26 +80,29 @@ export function variesAlongStrip(p: Paint): boolean {
   return p.mode === 'gradient' && p.direction !== 'across';
 }
 
-/**
- * The two side-face colours when the faces are painted separately, or null when the
- * scheme paints both faces the same. `target` is checked by the caller.
- */
+/** The two side-face colours in the "sides" scheme (left / face A, right / face B), else null. */
 export function sideColours(p: Paint): [string, string] | null {
-  if (p.mode === 'natural' || !p.splitSides) return null;
-  const cols = p.sideColors?.length ? p.sideColors : p.colors;
-  const first = cols[0] ?? '#ffffff';
-  return [first, cols[1] ?? first];
+  if (p.mode !== 'sides') return null;
+  const first = p.colors[0] ?? '#ffffff';
+  return [first, p.colors[1] ?? first];
+}
+
+/** Front-edge colour in the "sides" scheme: the third colour, painted only when `target` is 'all'. */
+export function sidesEdgeColour(p: Paint): string | null {
+  return p.mode === 'sides' && p.target === 'all' ? p.colors[2] ?? p.colors[0] ?? '#ffffff' : null;
 }
 
 /**
  * Paint colour for strip i of n at position v (0 = bottom, 1 = top) along it,
- * or null for unpainted (natural wood). Pass `side` (0 or 1) for a side face when
- * the two faces are painted separately.
+ * or null for unpainted (natural wood). Pass `side` (0 or 1) for a side face; only the
+ * "sides" scheme tells the two faces apart.
  */
 export function paintAt(p: Paint, i: number, n: number, v: number, side?: number): string | null {
   const cols = p.colors.length ? p.colors : ['#ffffff'];
-  const sides = side !== undefined ? sideColours(p) : null;
-  if (sides) return sides[Math.abs(Math.round(side ?? 0)) % 2];
+  if (p.mode === 'sides') {
+    const sides = sideColours(p) as [string, string];
+    return side !== undefined ? sides[Math.abs(Math.round(side)) % 2] : sidesEdgeColour(p);
+  }
   const band = Math.max(1, Math.round(p.band));
   const b = Math.floor(i / band);
   switch (p.mode) {
@@ -151,7 +154,8 @@ export function paintSchedule(p: Paint, n: number): ScheduleEntry[] | null {
   if (p.mode === 'natural' || variesAlongStrip(p)) return null;
   const map = new Map<string, number[]>();
   for (let i = 0; i < n; i++) {
-    const c = paintAt(p, i, n, 0.5)!;
+    const c = paintAt(p, i, n, 0.5);
+    if (!c) continue;
     if (!map.has(c)) map.set(c, []);
     map.get(c)!.push(i);
   }
@@ -163,3 +167,18 @@ export const TARGET_LABEL: Record<Paint['target'], string> = {
   sides: 'side faces',
   all: 'all surfaces',
 };
+
+/**
+ * Older saves painted the two faces with a `splitSides` checkbox on top of another scheme.
+ * That is now the "sides" scheme: the face colours carry over, and with every surface
+ * painted the scheme's first colour goes on the front edges.
+ */
+export function migratePaint(raw: Record<string, unknown>): Record<string, unknown> {
+  const { splitSides, sideColors, ...rest } = raw;
+  if (!splitSides || rest.mode === 'natural' || rest.target === 'front') return rest;
+  const faces = Array.isArray(sideColors) && sideColors.length ? (sideColors as string[]) : ((rest.colors as string[]) ?? []);
+  const first = faces[0] ?? '#ffffff';
+  const colors = [first, faces[1] ?? first];
+  if (rest.target === 'all') colors.push(((rest.colors as string[]) ?? [])[0] ?? first);
+  return { ...rest, mode: 'sides', colors };
+}

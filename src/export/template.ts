@@ -195,7 +195,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     if (paint.target === 'sides' && splitSides) {
       sideEntries();
     } else if (schedule) {
-      head(`Colour schedule (${TARGET_LABEL[paint.target]}, ${finish}):`);
+      head(`Colour schedule (${paint.mode === 'sides' ? 'front edges' : TARGET_LABEL[paint.target]}, ${finish}):`);
       const MAX = 16;
       schedule.slice(0, MAX).forEach((e) => entry(e.color, `${e.color.toUpperCase()}: strips ${formatRanges(e.strips)}`));
       if (schedule.length > MAX) head(`…and ${schedule.length - MAX} more colours (see swatches on each strip).`);

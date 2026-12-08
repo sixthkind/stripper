@@ -1,5 +1,6 @@
 import { defaultDesign } from '../core/defaults';
 import type { Design } from '../core/types';
+import { migratePaint } from '../core/paint';
 
 const VERSION = 1;
 
@@ -20,7 +21,7 @@ export function parseDesign(text: string): Design {
     ...rest,
     sheet: { ...base.sheet, ...(src.sheet ?? {}) },
     finished: { ...base.finished, ...(src.finished ?? {}) },
-    paint: { ...base.paint, ...(src.paint ?? {}) },
+    paint: { ...base.paint, ...migratePaint(src.paint ?? {}) },
     backplate: { ...base.backplate, ...(src.backplate ?? {}) },
     mounting: {
       ...base.mounting,
@@ -37,7 +38,7 @@ export function parseDesign(text: string): Design {
       ...base.grid,
       ...(src.grid ?? {}),
       sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
-      paint: { ...base.grid.paint, ...(src.grid?.paint ?? {}) },
+      paint: { ...base.grid.paint, ...migratePaint(src.grid?.paint ?? {}) },
       pattern: {
         ...base.grid.pattern,
         ...(src.grid?.pattern ?? {}),

@@ -2,11 +2,10 @@ import type { ReactNode } from 'react';
 import { useStore } from '../state/store';
 import { TRI_SETS, type LatticeNest, type LatticePlan } from './lattice';
 import { MIN_END_MATERIAL } from '../core/gridValidate';
-import type { Issue } from '../core/validate';
 import type { PlateBox } from '../core/backplate';
 import type { LatticeDesign, PatternConfig, PresetParams, TriSet } from '../core/types';
-import { fmtLen, NumberField, Segmented, Select } from '../ui/fields';
-import { Section } from '../ui/ParamsPanel';
+import { fmtLen, NumberField, Select } from '../ui/fields';
+import { Section, TabbedPanel } from '../ui/Section';
 import { PatternSection } from '../ui/PatternSection';
 import { BackplatePanel, WOOD_OPTIONS, WoodSwatch } from '../ui/BackplatePanel';
 
@@ -16,7 +15,6 @@ export interface LatticePanelProps {
   g: LatticeDesign;
   plan: LatticePlan;
   nest: LatticeNest;
-  issues: Issue[];
   plate: PlateBox | null;
   up: (patch: Partial<LatticeDesign>) => void;
   onPattern: (patch: Partial<PatternConfig>) => void;
@@ -27,12 +25,10 @@ export interface LatticePanelProps {
   jointFields: ReactNode;
   /** Extra rows for the derived-values list in Size. */
   derived?: ReactNode;
-  /** Text for the Checks section when there are no issues. */
-  okText: string;
 }
 
 /** Settings panel for the 60° rib modes. Each mode adds only its joint fields. */
-export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onParams, layerHint, jointFields, derived, okText }: LatticePanelProps) {
+export function LatticePanel({ g, plan, nest, plate, up, onPattern, onParams, layerHint, jointFields, derived }: LatticePanelProps) {
   const s = useStore();
   const d = s.design;
   const u = d.units;
@@ -44,18 +40,8 @@ export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onPa
   const minDepth = plan.ribs.length ? Math.min(...plan.ribs.map((r) => r.minDepth)) : 0;
 
   return (
-    <aside className="panel">
+    <TabbedPanel>
       <Section title="Size">
-        <div className="row">
-          <Segmented
-            value={u}
-            onChange={(units) => s.update({ units })}
-            options={[
-              { value: 'mm', label: 'mm' },
-              { value: 'in', label: 'in' },
-            ]}
-          />
-        </div>
         <NumberField label="Width" value={g.width} min={100} length units={u} onChange={(width) => up({ width })} />
         <NumberField label="Height" value={g.height} min={100} length units={u} onChange={(height) => up({ height })} />
         <NumberField
@@ -112,9 +98,26 @@ export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onPa
           </dd>
         {derived}
         </dl>
+
+        <h3 className="panel-heading">Cutting</h3>
+        <NumberField label="Sheet length (ribs run along this)" value={g.sheet.width} min={100} length units={u} onChange={(width) => up({ sheet: { ...g.sheet, width } })} />
+        <NumberField label="Sheet width" value={g.sheet.height} min={50} length units={u} onChange={(height) => up({ sheet: { ...g.sheet, height } })} />
+        <NumberField label="Saw kerf" value={g.kerf} min={0} step={0.1} length units={u} onChange={(kerf) => up({ kerf })} hint="Material removed by each cut" />
+        <NumberField label="Min cut radius" value={g.minRadius} min={0} step={1} length units={u} onChange={(minRadius) => up({ minRadius })} hint="Tightest curve your saw can follow" />
+        <NumberField label="Slot clearance" value={g.clearance} min={0} max={2} step={0.05} length units={u} onChange={(clearance) => up({ clearance })} hint={`Slot width = √3 × thickness + clearance = ${fmtLen(plan.slotWidth, u)}`} />
+        <dl className="derived">
+          <dt>Blank heights</dt>
+          <dd>{TRI_SETS.map((x) => `${x.toUpperCase()} ${fmtLen(nest.blankHeight[x], u)}`).join(', ')}</dd>
+          <dt>Sheets</dt>
+          <dd>{nest.sheets}</dd>
+        </dl>
       </Section>
 
-      <Section title="Depth & joints">
+      <Section title="Pattern">
+        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} />
+      </Section>
+
+      <Section title="Shape">
         <NumberField label="Base depth" value={g.baseDepth} min={10} step={1} slider length units={u} onChange={(baseDepth) => up({ baseDepth })} hint="Shallowest point of the relief, measured from the wall" />
         <NumberField label="Relief" value={g.relief} min={0} max={Math.max(200, g.relief)} step={1} slider length units={u} onChange={(relief) => up({ relief })} hint="Extra depth where the pattern is highest" />
         <Select
@@ -125,27 +128,9 @@ export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onPa
         />
         <p className="hint">{layerHint}</p>
         {jointFields}
-        <NumberField label="Slot clearance" value={g.clearance} min={0} max={2} step={0.05} length units={u} onChange={(clearance) => up({ clearance })} hint={`Slot width = √3 × thickness + clearance = ${fmtLen(plan.slotWidth, u)}`} />
       </Section>
 
-      <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} />
-      </Section>
-
-      <Section title="Sheet & cutting">
-        <NumberField label="Sheet length (ribs run along this)" value={g.sheet.width} min={100} length units={u} onChange={(width) => up({ sheet: { ...g.sheet, width } })} />
-        <NumberField label="Sheet width" value={g.sheet.height} min={50} length units={u} onChange={(height) => up({ sheet: { ...g.sheet, height } })} />
-        <NumberField label="Saw kerf" value={g.kerf} min={0} step={0.1} length units={u} onChange={(kerf) => up({ kerf })} />
-        <NumberField label="Min cut radius" value={g.minRadius} min={0} step={1} length units={u} onChange={(minRadius) => up({ minRadius })} hint="Tightest curve your saw can follow" />
-        <dl className="derived">
-          <dt>Blank heights</dt>
-          <dd>{TRI_SETS.map((x) => `${x.toUpperCase()} ${fmtLen(nest.blankHeight[x], u)}`).join(', ')}</dd>
-          <dt>Sheets</dt>
-          <dd>{nest.sheets}</dd>
-        </dl>
-      </Section>
-
-      <Section title="Wood">
+      <Section title="Finish">
         {TRI_SETS.map((x) => (
           <div className="row" key={x}>
             <Select label={dirLabel(x)} value={g[WOOD_KEY[x]]} onChange={(w) => up({ [WOOD_KEY[x]]: w })} options={WOOD_OPTIONS} />
@@ -154,28 +139,9 @@ export function LatticePanel({ g, plan, nest, issues, plate, up, onPattern, onPa
         ))}
       </Section>
 
-      <Section title="Backplate" open={d.backplate.enabled}>
+      <Section title="Mounts">
         <BackplatePanel plate={plate} />
       </Section>
-
-      <Section title={`Checks${issues.length ? ` (${issues.length})` : ''}`}>
-        {issues.length === 0 ? (
-          <p className="ok">{okText}</p>
-        ) : (
-          <ul className="issues">
-            {issues.map((i, n) => (
-              <li
-                key={n}
-                className={i.severity}
-                onMouseEnter={() => i.strip !== undefined && s.setHoverStrip(i.strip)}
-                onMouseLeave={() => s.setHoverStrip(null)}
-              >
-                {i.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-    </aside>
+    </TabbedPanel>
   );
 }

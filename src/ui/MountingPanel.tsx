@@ -3,6 +3,7 @@ import type { Assembly } from '../core/assembly';
 import { bandHeight, buildMountingParts, buildSupports, reliefFloor } from '../core/mounting';
 import type { Design, SupportStock } from '../core/types';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
+import { Group, Sub } from './Section';
 
 /** Common planks by nominal name, with their actual dressed sizes (mm). */
 const PLANKS = [
@@ -27,6 +28,9 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
   const maxLayers = Math.max(1, Math.floor(floor / d.sheet.thickness));
   const mp = on ? buildMountingParts(d, assembly) : null;
   const sups = m.supports.enabled ? buildSupports(assembly, d) : [];
+  const bandField = (
+    <NumberField label="Plies in the back band" value={m.layers} min={1} max={Math.max(maxLayers, m.layers)} step={1} slider onChange={(layers) => set({ layers: Math.max(1, Math.round(layers)) })} hint={`Band is ${fmtLen(bandHeight(d), units)} tall; the relief allows ${maxLayers} ply. Shared by the spacer bars and rails.`} />
+  );
   const plankPreset = PLANKS.find((p) => p.thickness === m.supports.plank.thickness && p.width === m.supports.plank.width)?.value ?? 'custom';
 
   return (
@@ -35,18 +39,32 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
         <input type="checkbox" checked={m.spacers} onChange={(e) => set({ spacers: e.target.checked })} />
         Spacer bars in the gaps
       </label>
+      {m.spacers && <Group>{bandField}</Group>}
       <label className="check">
         <input type="checkbox" checked={m.rails.enabled} onChange={(e) => setRails({ enabled: e.target.checked })} />
         Slotted rails at the top and bottom
       </label>
+      {m.rails.enabled && (
+        <Group>
+          {!m.spacers && bandField}
+          {d.alignment !== 'back' && <p className="hint">Rails suit Flat back alignment. For curved backs, use profiled supports.</p>}
+          <NumberField label="Rail width" value={m.rails.width} min={10} max={100} step={1} slider length units={units} onChange={(width) => setRails({ width })} />
+          <NumberField label="Slot depth" value={m.rails.slotDepth} min={3} max={60} step={1} slider length units={units} onChange={(slotDepth) => setRails({ slotDepth })} />
+          <Sub title="Fit & overhang">
+            <NumberField label="Slot clearance" value={m.rails.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setRails({ clearance })} />
+            <NumberField label="Rail overhang" value={m.rails.overhang} min={0} max={100} step={1} slider length units={units} onChange={(overhang) => setRails({ overhang })} />
+          </Sub>
+        </Group>
+      )}
       <label className="check">
         <input type="checkbox" checked={m.supports.enabled} onChange={(e) => setSupports({ enabled: e.target.checked })} />
         Profiled supports (follow the strip backs)
       </label>
       {m.supports.enabled && (
-        <>
+        <Group>
           <NumberField label="Support distance from ends" value={m.supports.inset} min={10} max={300} step={1} slider length units={units} onChange={(inset) => setSupports({ inset })} />
           <NumberField label="Groove depth" value={m.supports.grooveDepth} min={2} max={40} step={1} slider length units={units} onChange={(grooveDepth) => setSupports({ grooveDepth })} hint="Teeth stop short of the strip fronts, so they never show" />
+          <span className="field-label">Cut supports from</span>
           <Segmented<SupportStock>
             value={m.supports.stock}
             onChange={(stock) => setSupports({ stock })}
@@ -80,27 +98,19 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
             </>
           )}
           {m.supports.stock === 'plank' ? (
-            sups.length > 0 && <p className="hint">The profile fills the plank's width; the factory edge is the straight back. Wood below the deepest groove: {fmtLen(Math.min(...sups.map((x) => x.web)), units)}.</p>
+            sups.length > 0 && (
+              <p className="hint" title="The profile fills the plank's width; the factory edge is the straight back.">
+                Wood below the deepest groove: {fmtLen(Math.min(...sups.map((x) => x.web)), units)}.
+              </p>
+            )
           ) : (
             <NumberField label="Wood below the deepest groove" value={m.supports.web} min={8} max={80} step={1} slider length units={units} onChange={(web) => setSupports({ web })} />
           )}
-          <NumberField label="Groove clearance" value={m.supports.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setSupports({ clearance })} />
-          <NumberField label="Support overhang" value={m.supports.overhang} min={0} max={100} step={1} slider length units={units} onChange={(overhang) => setSupports({ overhang })} />
-        </>
-      )}
-      {(m.spacers || m.rails.enabled) && (
-        <>
-          <NumberField label="Plies in the back band" value={m.layers} min={1} max={Math.max(maxLayers, m.layers)} step={1} slider onChange={(layers) => set({ layers: Math.max(1, Math.round(layers)) })} hint={`Band is ${fmtLen(bandHeight(d), units)} tall; the relief allows ${maxLayers} ply`} />
-          {m.rails.enabled && (
-            <>
-              {d.alignment !== 'back' && <p className="hint">Rails suit Back alignment (flat strip backs). For curved backs, use profiled supports.</p>}
-              <NumberField label="Rail width" value={m.rails.width} min={10} max={100} step={1} slider length units={units} onChange={(width) => setRails({ width })} />
-              <NumberField label="Slot depth" value={m.rails.slotDepth} min={3} max={60} step={1} slider length units={units} onChange={(slotDepth) => setRails({ slotDepth })} />
-              <NumberField label="Slot clearance" value={m.rails.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setRails({ clearance })} />
-              <NumberField label="Rail overhang" value={m.rails.overhang} min={0} max={100} step={1} slider length units={units} onChange={(overhang) => setRails({ overhang })} />
-            </>
-          )}
-        </>
+          <Sub title="Fit & overhang">
+            <NumberField label="Groove clearance" value={m.supports.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setSupports({ clearance })} />
+            <NumberField label="Support overhang" value={m.supports.overhang} min={0} max={100} step={1} slider length units={units} onChange={(overhang) => setSupports({ overhang })} />
+          </Sub>
+        </Group>
       )}
       {mp && (
         <dl className="derived">
