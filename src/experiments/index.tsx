@@ -16,4 +16,9 @@ export interface Experiment {
 export const EXPERIMENTS: Experiment[] = [
   { mode: 'tri', label: 'Tri-grid', App: lazy(() => import('./TriApp').then((m) => ({ default: m.TriApp }))) },
   { mode: 'hex', label: 'Hex', App: lazy(() => import('./HexApp').then((m) => ({ default: m.HexApp }))) },
+  { mode: 'oct', label: 'Octagon', App: lazy(() => import('./OctApp').then((m) => ({ default: m.OctApp }))) },
+  { mode: 'skew', label: 'Skew grid', App: lazy(() => import('./SkewApp').then((m) => ({ default: m.SkewApp }))) },
+  { mode: 'penrose', label: 'Penrose', App: lazy(() => import('./PenroseApp').then((m) => ({ default: m.PenroseApp }))) },
+  { mode: 'lines', label: 'Free lines', App: lazy(() => import('./FreeApp').then((m) => ({ default: m.FreeApp }))) },
+  { mode: 'kagome', label: 'Kagome slider', App: lazy(() => import('./KagomeApp').then((m) => ({ default: m.KagomeApp }))) },
 ];

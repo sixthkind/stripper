@@ -1,5 +1,5 @@
 import { defaultDesign, defaultShelf } from '../core/defaults';
-import type { Design, PatternConfig } from '../core/types';
+import type { Design, LineRibDesign, PatternConfig } from '../core/types';
 import { migratePaint } from '../core/paint';
 
 const VERSION = 1;
@@ -59,8 +59,20 @@ export function parseDesign(text: string): Design {
       sheet: { ...base.hex.sheet, ...(src.hex?.sheet ?? {}) },
       pattern: mergePattern(base.hex.pattern, src.hex?.pattern),
     },
+    oct: mergeLineMode(base.oct, src.oct),
+    skew: mergeLineMode(base.skew, src.skew),
+    penrose: mergeLineMode(base.penrose, src.penrose),
+    lines: mergeLineMode(base.lines, src.lines),
+    kagome: mergeLineMode(base.kagome, src.kagome),
     pattern: mergePattern(base.pattern, src.pattern),
   };
+}
+
+/** Fill a saved line experiment from defaults; `woods` keeps one entry per set. */
+function mergeLineMode<T extends LineRibDesign>(base: T, src: Partial<T> | undefined): T {
+  const s = (src ?? {}) as Partial<T>;
+  const woods = Array.isArray(s.woods) ? base.woods.map((w, i) => s.woods![i] ?? w) : base.woods;
+  return { ...base, ...s, sheet: { ...base.sheet, ...(s.sheet ?? {}) }, pattern: mergePattern(base.pattern, s.pattern), woods };
 }
 
 /**

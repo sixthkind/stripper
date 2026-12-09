@@ -77,10 +77,6 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
         </dl>
       </Section>
 
-      <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
-      </Section>
-
       <Section title="Shape">
         <NumberField label="Base depth" value={g.baseDepth} min={5} step={1} slider length units={u} onChange={(baseDepth) => up({ baseDepth })} hint="Shallowest point of the relief, measured from the wall" />
         <NumberField label="Relief" value={g.relief} min={0} max={Math.max(200, g.relief)} step={1} slider length units={u} onChange={(relief) => up({ relief })} hint="Extra depth where the pattern is highest" />
@@ -111,6 +107,10 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
 
         <h3 className="panel-heading">Shelves</h3>
         <ShelfEditor g={g} plan={plan} units={u} onChange={(shelves) => up({ shelves })} />
+      </Section>
+
+      <Section title="Pattern">
+        <PatternSection pattern={g.pattern} onPattern={s.updateGridPattern} onParams={s.updateGridParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
       </Section>
 
       <Section title="Finish">

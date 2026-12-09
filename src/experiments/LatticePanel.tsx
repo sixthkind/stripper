@@ -113,10 +113,6 @@ export function LatticePanel({ g, plan, nest, plate, up, onPattern, onParams, la
         </dl>
       </Section>
 
-      <Section title="Pattern">
-        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
-      </Section>
-
       <Section title="Shape">
         <NumberField label="Base depth" value={g.baseDepth} min={10} step={1} slider length units={u} onChange={(baseDepth) => up({ baseDepth })} hint="Shallowest point of the relief, measured from the wall" />
         <NumberField label="Relief" value={g.relief} min={0} max={Math.max(200, g.relief)} step={1} slider length units={u} onChange={(relief) => up({ relief })} hint="Extra depth where the pattern is highest" />
@@ -128,6 +124,10 @@ export function LatticePanel({ g, plan, nest, plate, up, onPattern, onParams, la
         />
         <p className="hint">{layerHint}</p>
         {jointFields}
+      </Section>
+
+      <Section title="Pattern">
+        <PatternSection pattern={g.pattern} onPattern={onPattern} onParams={onParams} piece={{ width: g.width, height: g.height }} context={{ swing: g.relief, minRadius: g.minRadius }} />
       </Section>
 
       <Section title="Finish">

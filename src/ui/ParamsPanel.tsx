@@ -71,6 +71,48 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
         </Sub>
       </Section>
 
+      <Section title="Shape">
+        <NumberField label="Strip width / depth (mean)" value={d.pitch} min={2} max={200} step={0.5} slider length units={u} onChange={(pitch) => s.update({ pitch })} hint="Average strip width on the sheet, which becomes the average depth of the finished piece" />
+        <NumberField label="Amplitude" value={d.amplitude} min={0} max={Math.max(10, d.pitch)} step={0.5} slider length units={u} onChange={(amplitude) => s.update({ amplitude })} hint="How far each cut swings from straight. Larger = deeper relief." />
+        <NumberField
+          label="Gap between strips"
+          value={d.gap}
+          min={0}
+          max={Math.max(10, d.sheet.thickness * 3)}
+          step={0.5}
+          slider
+          length
+          units={u}
+          onChange={(gap) => s.update({ gap })}
+          hint="Space between strips in the finished piece (use spacers). The pattern stays in place; gaps just leave out slices of it."
+        />
+        <Select
+          label="Depth alignment"
+          value={d.alignment}
+          onChange={(alignment) => s.update({ alignment })}
+          options={[
+            { value: 'back', label: 'Flat back (wall mount)' },
+            { value: 'front', label: 'Flat front' },
+            { value: 'center', label: 'Centred' },
+            { value: 'sheet', label: 'Follow cut pattern' },
+          ]}
+        />
+        {d.alignment !== 'sheet' ? (
+          <p className="hint" title="The template uses more sheet, because the strips no longer share cuts.">
+            Each strip is cut on its own, with a straight {d.alignment === 'center' ? 'centre line' : d.alignment === 'back' ? 'back edge' : 'front edge'}.
+          </p>
+        ) : (
+          <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
+            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
+            Rest on back (flat for board mounting)
+          </label>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={d.straightEdges} onChange={(e) => s.update({ straightEdges: e.target.checked })} />
+          Keep outer sheet edges straight
+        </label>
+      </Section>
+
       <Section title="Pattern">
         <Segmented
           value={d.pattern.kind}
@@ -117,48 +159,6 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
             context={{ swing: 2 * d.amplitude, minRadius: d.minRadius }}
           />
         )}
-      </Section>
-
-      <Section title="Shape">
-        <NumberField label="Strip width / depth (mean)" value={d.pitch} min={2} max={200} step={0.5} slider length units={u} onChange={(pitch) => s.update({ pitch })} hint="Average strip width on the sheet, which becomes the average depth of the finished piece" />
-        <NumberField label="Amplitude" value={d.amplitude} min={0} max={Math.max(10, d.pitch)} step={0.5} slider length units={u} onChange={(amplitude) => s.update({ amplitude })} hint="How far each cut swings from straight. Larger = deeper relief." />
-        <NumberField
-          label="Gap between strips"
-          value={d.gap}
-          min={0}
-          max={Math.max(10, d.sheet.thickness * 3)}
-          step={0.5}
-          slider
-          length
-          units={u}
-          onChange={(gap) => s.update({ gap })}
-          hint="Space between strips in the finished piece (use spacers). The pattern stays in place; gaps just leave out slices of it."
-        />
-        <Select
-          label="Depth alignment"
-          value={d.alignment}
-          onChange={(alignment) => s.update({ alignment })}
-          options={[
-            { value: 'back', label: 'Flat back (wall mount)' },
-            { value: 'front', label: 'Flat front' },
-            { value: 'center', label: 'Centred' },
-            { value: 'sheet', label: 'Follow cut pattern' },
-          ]}
-        />
-        {d.alignment !== 'sheet' ? (
-          <p className="hint" title="The template uses more sheet, because the strips no longer share cuts.">
-            Each strip is cut on its own, with a straight {d.alignment === 'center' ? 'centre line' : d.alignment === 'back' ? 'back edge' : 'front edge'}.
-          </p>
-        ) : (
-          <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
-            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
-            Rest on back (flat for board mounting)
-          </label>
-        )}
-        <label className="check">
-          <input type="checkbox" checked={d.straightEdges} onChange={(e) => s.update({ straightEdges: e.target.checked })} />
-          Keep outer sheet edges straight
-        </label>
       </Section>
 
       <Section title="Finish">

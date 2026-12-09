@@ -68,7 +68,7 @@ Choose **3D model** on the Pattern tab and load an **STL, OBJ, PLY or glTF (.glb
 
 ## Experiments
 
-Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
+Tri-grid, Hex, Octagon, Skew grid, Penrose, Free lines and Kagome slider are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
 
 ### Tri-grid (triaxial egg-crate)
 
@@ -87,6 +87,32 @@ Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular h
 - **Built to be buildable**: slots are *joint spacing* (the hexagon side) apart on every rib, with the same *overhang* past the end slots, so one spacing jig cuts all three sets. Back-set and front-set ribs can each be gang-cut as one stack. Middle ribs come in two types (their slots alternate back/front starting on either side), and the template lists which ribs are which, so you cut each type as its own stack.
 - **Settings**: size, measured thickness, joint spacing, whether set A runs horizontally or vertically, overhang, base depth and relief, slot height and clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
 - **Template and checks**: the same nested-blank layout as the other rib modes, with the crossing rib named at every slot. Checks cover material above and below the slots, material between slots, triangle openings, overhang limits, saw radius and sheet fit.
+
+### Line experiments: Octagon, Skew grid, Penrose, Free lines, Kagome slider
+
+These five run on one general engine for straight ribs, so they share their rules, settings, template and checks.
+
+- **Joints**: only two ribs ever cross at a point, and every joint is a half-lap with its slot bottom at one *slot height* above the back. Of the two ribs, the one that goes in later is slotted from the back and the other from the front, so the ribs drop in from the front one after another. Ribs can cross at any angle. A straight slot is *thickness × cot(angle / 2)* wide (1 × at 90°, 1.73 × at 60°, 2.41 × at 45°, 3.08 × at 36°), so shallow crossings make wide, weak joints. Glue every joint.
+- **Rib ends**: joints stay one *overhang* inside every edge, and each rib runs one overhang past its end joints. If a rib end would still run into a rib it has no joint with, it is cut back to clear it, and the checks tell you.
+- **Gang-cutting**: the template groups ribs whose slots are a run of a longer rib's slots (same widths, same sides, no extra slots). It lists each stack with where each blank's left end sits along the first one, so you clamp and cut them together. Ribs that don't fit a stack get a slot table (distances from the left end, b = from the back edge, f = from the top edge) on top of their 1:1 outline. The template also gives the assembly order.
+- **Checks**: slot height against the shallowest joint, wood between neighbouring slots (overlapping slots mean three ribs nearly meet), material past the end slots, crossings under 30°, ribs running side by side closer than the ply, saw radius and sheet fit.
+- **Shared settings**: size, measured thickness, overhang, base depth and relief, slot height and clearance, pattern, sheet, kerf, saw radius, a wood for each set, and the backplate.
+
+The modes:
+
+- **Octagon**: four sets (A across, B up, C and D at 45°). A true octagon-and-square tiling can't be made from straight through-ribs, because its edges don't line up across the piece. So there are two layouts.
+  - *Rosette*: a square grid and the same grid turned 45° about a shared centre. The middle is a regular octagon with an 8-fold rosette round it. The grids never line up again, so further out the crossings drift close together. Keep the spacing above about 20 × the thickness (about 240 mm for 12 mm ply). Most ribs get their own slot table.
+  - *Repeating*: the square grid with diagonals every two spacings, offset so only two ribs cross at a time. Each set is cut in one or two stacks.
+- **Skew grid**: two sets at any angle from 30° to 90°, so the cells are diamonds. Each set has its own spacing, which can ramp across the piece (steady, or a bulge in the middle) for a perspective or moiré look. Every rib in a set still has the same gaps between its slots, so each set stacks for gang-cutting.
+- **Penrose**: five sets at 36° steps (Ammann bars). Each set is spaced by the Fibonacci sequence of short and golden-ratio long gaps, so the pattern never repeats and has 5-fold symmetry about the centre. Ribs cross at 72° or 36°, so keep the short gap above about 12 × the thickness. *Find the widest joints* tries phases and offsets and keeps the one with the most wood between slots. Every rib has its own slot table.
+- **Free lines**: one set of ribs from a generator, stacked in list order or the reverse.
+  - *Star polygon {n/k}*: chords between every k-th of n points on a circle, crossing in an X at each point; *Run lines to the edges* continues them to the edges.
+  - *Iris*: lines tangent to a circle. No three ever meet.
+  - *String-art stitching*: lines tangent to a parabola in a corner. Neighbouring lines cross at shallow angles, so only 3 or 4 lines are practical.
+  - *Custom list*: one segment per line, `x1 y1 x2 y2` in mm from the bottom-left corner.
+  
+  Rib ids follow the list (L1, L2, …).
+- **Kagome slider**: the three 60° sets of Tri-grid, slid against each other by a *shift* of their spacing. At 0 all three meet at every joint (Tri-grid, which can't be built with half-laps, and the checks say so). At 0.5 it is Hex. In between you get small and large triangles with hexagons between them. The panel shows the smallest shift that leaves enough wood between slots. It repeats, so each set is gang-cut.
 
 ## Config
 

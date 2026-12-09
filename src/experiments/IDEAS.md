@@ -1,6 +1,6 @@
 # Experiment ideas: patterns made from straight ribs
 
-Notes for trying new patterns. The modes in this folder (Tri-grid, Hex) are working experiments; the main designs are Strips and Grid. Nothing below is built yet unless it says so.
+Notes for trying new patterns. The modes in this folder are working experiments; the main designs are Strips and Grid. Every candidate below is now built (see the table); new ideas go under Candidates.
 
 ## Already built
 
@@ -9,6 +9,13 @@ Notes for trying new patterns. The modes in this folder (Tri-grid, Hex) are work
 | Grid (main design) | 2, at 90° | two ribs, half-lap |
 | Tri-grid | 3, at 60° | three ribs meet at every joint, split into back / middle / front bands |
 | Hex | 3, at 60°, offset | two ribs meet at every joint (regular hexagons with small triangles) |
+| Octagon | 4, at 45° | two ribs, half-lap; rosette or repeating layout |
+| Skew grid | 2, at 30°–90° | two ribs, half-lap; spacing can ramp |
+| Penrose | 5, at 36° steps | two ribs, half-lap; Fibonacci spacing |
+| Free lines | any | two ribs, half-lap; star, iris, stitching or custom |
+| Kagome slider | 3, at 60°, slid | two ribs, half-lap; between Tri-grid (0) and Hex (0.5) |
+
+The last five run on the general line engine (`lines.ts`): any list of lines plus a stacking order, one slot height, slot width per crossing angle, gang-cut stacks found automatically.
 
 ## Rules that decide what is buildable
 
@@ -23,17 +30,21 @@ Notes for trying new patterns. The modes in this folder (Tri-grid, Hex) are work
   | 36° | 3.08 × t |
   | 30° | 3.73 × t |
 
-  Shallow angles mean wide, weak joints. The code uses `SLOT_FACTOR` (√3, for 60°) in `lattice.ts`; other angles need the formula above per crossing.
+  Shallow angles mean wide, weak joints. `lattice.ts` uses `SLOT_FACTOR` (√3, for 60°); `lines.ts` uses `slotWidthAt` per crossing.
 - **Gang-cutting** (clamp a set of ribs together and cut all the slots at once) needs every rib in the set to have slots in the same places. Parallel, evenly placed ribs keep that. Irregular patterns need a slot table per rib, which suits a laser or CNC, or a measured template, better than hand cutting.
 - **Too many ribs through one point** (four or more) needs one band of the depth per rib, which makes thin, fragile wood. Offset the families so only two cross at a time (as Hex does).
 
+## Built from the candidate list (notes)
+
+1. **Octagons and squares (4.8.8)** → *Octagon*. A true 4.8.8 tiling can't be made from through-ribs: carried on as straight lines, its edges cut through the octagons. A periodic 4-direction layout with only two ribs per crossing exists (diagonals every 2 spacings, offset 0.3 and 0.7), but it reads as a square grid with diagonals. The octagon look comes from the *rosette*: a square grid and the same grid turned 45° about a shared centre, giving a regular octagon in the middle. It is quasi-periodic, so the closest crossings are about 0.12 × spacing apart; with 12 mm ply keep the spacing ≥ ~240 mm. Both layouts are offered.
+2. **Diamond / skew grid** → *Skew grid*. Ramped spacing keeps each set stackable: along every rib of a set the slot gaps are the other set's spacings / sin(angle).
+3. **Five directions (Penrose-like)** → *Penrose*. Every set is the first turned by 72°; the sequence phase and offset decide how close crossings get, so there is a search (*Find the widest joints*). With the search, the closest slots are about 0.2 × short gap − 17 mm apart for 12 mm ply.
+4. **Free line patterns** → *Free lines*: star {n/k}, iris, string-art stitching, custom segments. Stitching is inherently shallow (neighbours cross under 30°), so only 3–4 lines are practical; stars with k near n/2 have sharp, wide-slotted points; {n/(n/2)} is all diameters and is rejected.
+5. **Triangle to kagome slider** → *Kagome slider*. Shift each set by shift/3 of its spacing: three lines meet only when the shifts sum to a whole number, so any shift in (0, 1) gives two-rib joints. Small triangles have side 2·pitch·shift, so the shift must be at least (slot width + 8 mm) / (2·pitch).
+
 ## Candidates
 
-1. **Octagons and squares (4.8.8).** Four directions at 45°, offset so only two cross at a time: the four-direction version of Hex. Crossings are 90° and 45°, so slots are 1.0 × t and 2.41 × t wide. Needs `lattice.ts` generalised from three fixed 60° sets to any set of directions, and four layers (back, two middle, front).
-2. **Diamond / skew grid.** Two sets at an adjustable angle (rhombus cells), with spacing that can vary across the piece for a perspective or moiré look. The smallest change from Grid. Each set still shares its slot positions, so it can still be gang-cut.
-3. **Five directions (Penrose-like).** Five sets at 36° steps with two spacings in the golden ratio (Ammann bars): a non-repeating pattern with 5-fold symmetry. Each rib needs its own slot table.
-4. **Free line patterns.** A general engine for any list of lines plus a stacking order: star polygons such as {7/3}, a tangent "vortex" or iris, or string-art lines that trace a curve. Each rib needs its own slot table.
-5. **Triangle to kagome slider.** The three Tri-grid families offset by a fraction of their spacing: 0 is Tri-grid and half a spacing is Hex. Only the large-offset end is buildable, because at small offsets the slots of the nearby crossings merge.
+(none yet)
 
 ## Ideas not pursued
 
