@@ -17,9 +17,9 @@ export interface GridTemplateOptions {
   plate?: { w: number; h: number; t: number; surface: string };
 }
 
-/** Distances (rounded to 0.5 mm) of a rib's slot centres from its start. */
-function slotCentres(rib: GridRib): string {
-  return rib.slots.map((s) => String(Math.round(s.at * 2) / 2)).join(', ');
+/** Distances (rounded to 0.5 mm) of slot centres from the start of a whole rib. */
+function slotCentres(at: number[]): string {
+  return at.map((s) => String(Math.round(s * 2) / 2)).join(', ');
 }
 
 /** Label position: a full-height spot between the middle crossings. */
@@ -138,7 +138,8 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
   const sx = plan.spacing.x;
   const sy = plan.spacing.y;
   const diag = plan.diagonal;
-  const counts = { rows: plan.rows.length, cols: plan.cols.length };
+  // Whole rib lines (pieces of a rib split by a shelf count once).
+  const counts = { rows: plan.ys.length, cols: plan.xs.length };
 
   const labels = (rib: GridRib, X: (s: number) => number, Y: (z: number) => number): Prim[] => {
     const out: Prim[] = [];
@@ -189,28 +190,42 @@ export function buildGridTemplate(g: GridDesign, plan: GridPlan, nest: GridNest,
   };
   const slotLine = (set: 'rows' | 'cols', ribs: GridRib[]) => {
     if (!ribs.length) return `   Slot centres along ${letter(set)} ribs: -`;
-    if (!diag) return `   Slot centres along ${letter(set)} ribs, from the ${set === 'rows' ? 'left' : 'bottom'} end: ${slotCentres(ribs[0])} mm.`;
+    if (!diag) return `   Slot centres along ${letter(set)} ribs, from the ${set === 'rows' ? 'left' : 'bottom'} end: ${slotCentres(set === 'rows' ? plan.xs : plan.ys)} mm.`;
     // Offsets from the centre mark, taken from the rib that crosses the most others.
     const widest = ribs.reduce((a, b) => (b.slots.length > a.slots.length ? b : a));
     const off = widest.slots.map((sl) => String(Math.round((sl.at - widest.centre) * 2) / 2)).join(', ');
     return `   Slot centres along ${letter(set)} ribs, from the centre tick (- = toward the start): ${off} mm. Cut only the slots drawn on each blank.`;
   };
+  const split = [...new Set([...plan.rows, ...plan.cols].filter((r) => r.id !== r.line).map((r) => r.line))];
+  const shelfLines = plan.openings.map((o) => {
+    const floor = plan.rows.find((r) => r.index === o.r0 && r.offset <= o.x0 && r.offset + r.length >= o.x1);
+    return `   Shelf ${o.shelf + 1}: ${f(o.x1 - o.x0)} wide × ${f(o.y1 - o.y0)} high inside, ${o.flat ? f(o.depth) + ' deep' : 'relief front'}; floor ${floor?.id ?? 'H' + (o.r0 + 1)}, walls V${o.c0 + 1} and V${o.c1 + 1}.`;
+  });
   const lines: string[] = [
-    `Grid${diag ? ' turned 45 deg' : ''} ${f(plan.width)} × ${f(plan.height)}, ${f(plan.bounds.max[2])} deep | ${plan.rows.length} ${letter('rows')} + ${plan.cols.length} ${letter('cols')} ribs | ${f(plan.thickness)} ply | ${nest.sheets} sheet${nest.sheets === 1 ? '' : 's'} ${f(SW)} × ${f(SH)} | kerf ${f(g.kerf)}`,
+    `Grid${diag ? ' turned 45 deg' : ''} ${f(plan.width)} × ${f(plan.height)}, ${f(plan.bounds.max[2])} deep | ${counts.rows} ${letter('rows')} + ${counts.cols} ${letter('cols')} ribs | ${f(plan.thickness)} ply | ${nest.sheets} sheet${nest.sheets === 1 ? '' : 's'} ${f(SW)} × ${f(SH)} | kerf ${f(g.kerf)}`,
     diag
       ? `1. Rip and crosscut blanks along the blue dashed lines (all square-cut): ${name(plan.rows)} ${lengthsOf(plan.rows)} × ${f(nest.blankHeight.rows)} high; ${name(plan.cols)} ${lengthsOf(plan.cols)} × ${f(nest.blankHeight.cols)} high. Number each blank.`
-      : `1. Rip and crosscut blanks along the blue dashed lines: ${plan.rows.length} × H ${f(plan.width)} × ${f(nest.blankHeight.rows)} and ${plan.cols.length} × V ${f(plan.height)} × ${f(nest.blankHeight.cols)}. Number each blank.`,
+      : `1. Rip and crosscut blanks along the blue dashed lines: ${counts.rows} × H ${f(plan.width)} × ${f(nest.blankHeight.rows)} and ${counts.cols} × V ${f(plan.height)} × ${f(nest.blankHeight.cols)}. Number each blank.` +
+        (split.length ? ` Split ribs (${split.join(', ')}) stay one full-length blank for now.` : ''),
     diag
       ? `2. Slots are ${fp(plan.slotWidth)} wide (check against your ply). Stack each set with the centre ticks and back edges flush (ends will stagger), and gang-cut its slots:`
       : `2. Slots are ${fp(plan.slotWidth)} wide (check against your ply). Clamp each set into a stack, ends and back edges flush, and gang-cut its slots:`,
     `   ${name(frontRibs)} ribs: from the straight back edge, ${fp(zs)} deep. ${name(otherRibs)} ribs: from the top edge, ${fp(otherBlank - zs)} deep (bottoms ${fp(zs)} above the back).`,
     slotLine('rows', plan.rows),
     slotLine('cols', plan.cols),
+    ...(split.length
+      ? [
+          `   Shelves: once the slots are cut, saw the waste out of each split blank (the gap between its outlined pieces) down the outer wall of the slot at each end.`,
+          `   Each piece then ends in a half-lap tongue that drops into the shelf wall. Square the cut; it shows inside the shelf.`,
+        ]
+      : []),
     `3. Cut each front profile (red) with a jigsaw or bandsaw. The straight edge of each blank is the back. Sand and finish before assembly.`,
     `4. Stand the ${name(otherRibs)} ribs on their backs (on the wall board), slots up. Slide the ${name(frontRibs)} ribs in from the front, matching the slot labels.` +
       (diag ? ' The rib ends make a stepped edge along the piece outline.' : '') +
+      (split.length ? ' Glue the tongues of the split pieces into their walls.' : '') +
       (opts.plate ? ` Backplate: ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}).` : ''),
   ];
+  if (shelfLines.length) lines.push(...shelfLines);
   if (g.paint.mode !== 'natural') {
     const how = `${g.paint.stain ? 'stain' : 'paint'}, ${g.paint.finish}, on ${SURFACES[g.paint.target]}`;
     const sides = g.paint.target !== 'front' ? sideColours(g.paint) : null;

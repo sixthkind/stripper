@@ -1,6 +1,6 @@
 import { DEFAULT_PRESET_PARAMS } from './patterns/presets';
 import { defaultKeys } from './patterns/keyframes';
-import type { ImageSettings, ModelSettings, Backplate, Design, Mounting, GridDesign, HexDesign, Paint, TriDesign } from './types';
+import type { ImageSettings, ModelSettings, Backplate, Design, Mounting, GridDesign, GridShelf, HexDesign, Paint, TriDesign } from './types';
 
 export function defaultBackplate(): Backplate {
   return {
@@ -120,7 +120,13 @@ export function defaultGrid(): GridDesign {
     },
     woodRows: 'birch',
     woodCols: 'birch',
+    shelves: [],
   };
+}
+
+/** A new 2 × 2-cell shelf at the bottom-left, as deep as the deepest relief. */
+export function defaultShelf(g: Pick<GridDesign, 'baseDepth' | 'relief'>): GridShelf {
+  return { col: 0, row: 0, w: 2, h: 2, flat: true, depth: Math.round(g.baseDepth + g.relief) };
 }
 
 export function defaultTri(): TriDesign {

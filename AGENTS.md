@@ -172,6 +172,10 @@ So the three outputs always match. Drawing builders:
   - Rib lengths vary. Slots are at the same offsets from the piece's centre line (`slot.at - rib.centre`) on every rib of a set, so a set is gang-cut with its blanks stacked on the centre ticks.
   - Ribs are clipped to the rectangle inset by 0.35 × thickness (square ends). Ribs held by fewer than two joints are dropped, so fewer ribs than requested may remain (an info issue says so).
   - Rows are the rising ribs (ids `A1..`) and cols the falling ribs (`B1..`); axis-aligned grids keep `H`/`V`.
+- **Shelves (`GridDesign.shelves`).** Rectangles of cells opened up in an axis-aligned grid (`resolveShelves` → `plan.openings`; ignored when turned 45°).
+  - A `GridRib` can be a *piece* of a rib line: `id` gets a letter (`H4a`), `line` is the whole line's id, `offset` is where the piece starts on it, and `index` is the line index. Count lines with `plan.xs`/`plan.ys`, not `rows.length`/`cols.length` (paint gradients do).
+  - `cutOpenings` cuts pieces flush with the wall rib's outer face, so the last slot runs off the end (`slot.atEnd`, a half-lap tongue); it keeps only joints both ribs still have. Slots stay at whole-rib positions, and `nestGrid` keeps a line's pieces on one full-length blank so the set is still gang-cut.
+  - Flat shelves change the depth field (`flattenAround`), not single ribs, so both ribs at every joint stay the same depth.
 - **Tri-grid and Hex invariants.** These make one jig cut every rib; don't break them.
   - Every rib's slots sit at `overhang + k·pitch` from its start, and its length is `2·overhang + (n−1)·pitch`.
   - Slot width = √3 × thickness + clearance, because a straight slot has to let a 60° rib through.

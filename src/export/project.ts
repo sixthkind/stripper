@@ -1,4 +1,4 @@
-import { defaultDesign } from '../core/defaults';
+import { defaultDesign, defaultShelf } from '../core/defaults';
 import type { Design, PatternConfig } from '../core/types';
 import { migratePaint } from '../core/paint';
 
@@ -45,6 +45,7 @@ export function parseDesign(text: string): Design {
       sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
       paint: { ...base.grid.paint, ...migratePaint(src.grid?.paint ?? {}) },
       pattern: mergePattern(base.grid.pattern, src.grid?.pattern),
+      shelves: Array.isArray(src.grid?.shelves) ? src.grid.shelves.map((sh: object) => ({ ...defaultShelf(base.grid), ...sh })) : base.grid.shelves,
     },
     tri: {
       ...base.tri,

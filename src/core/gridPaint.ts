@@ -31,9 +31,9 @@ export interface RibColour {
 }
 
 /** Which ribs get which colour, for painting in batches; null when colour changes along the ribs. */
-export function ribSchedule(p: Paint, plan: Pick<GridPlan, 'rows' | 'cols'>): RibColour[] | null {
+export function ribSchedule(p: Paint, plan: Pick<GridPlan, 'rows' | 'cols' | 'xs' | 'ys'>): RibColour[] | null {
   if (p.mode === 'natural' || variesAlongStrip(p)) return null;
-  const counts = { rows: plan.rows.length, cols: plan.cols.length };
+  const counts = { rows: plan.ys.length, cols: plan.xs.length };
   const map = new Map<string, string[]>();
   for (const rib of [...plan.rows, ...plan.cols]) {
     const c = ribPaintAt(p, rib.set, rib.index, counts, 0.5);

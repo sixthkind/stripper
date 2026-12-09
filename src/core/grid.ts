@@ -37,6 +37,8 @@ export interface GridSlot {
   depth: number;
   /** Id of the crossing rib. */
   crossing: string;
+  /** The slot runs off the end of the rib: a piece cut back to a shelf wall ends in a half-lap tongue. */
+  atEnd: boolean;
 }
 
 export interface GridRib {
@@ -44,8 +46,12 @@ export interface GridRib {
   index: number;
   /** Global index: rows first, then cols (used for hover highlighting). */
   key: number;
-  /** "H1", "V3", … */
+  /** "H1", "V3", …; pieces of a rib split by a shelf get a letter: "H4a", "H4b". */
   id: string;
+  /** Id of the whole rib line this piece was cut from ("H4"). */
+  line: string;
+  /** Where the piece starts along its whole rib line (0 unless split by a shelf). */
+  offset: number;
   /** Centre position across the set: y for rows, x for cols (turned 45°: offset from the piece centre). */
   pos: number;
   length: number;
@@ -79,9 +85,67 @@ export interface GridPlan {
   diagonal: boolean;
   rows: GridRib[];
   cols: GridRib[];
+  /** Shelf openings that apply (axis-aligned grids only). */
+  openings: GridOpening[];
   /** Relief depth h(x, y), mm. */
   depthAt: (x: number, y: number) => number;
   bounds: { min: [number, number, number]; max: [number, number, number] };
+}
+
+/** A shelf from `GridDesign.shelves`, resolved against the rib positions. */
+export interface GridOpening {
+  /** Index into `GridDesign.shelves`. */
+  shelf: number;
+  /** Bounding ribs: vertical c0 < c1 and horizontal r0 < r1 (line indices). The floor is row r0. */
+  c0: number;
+  c1: number;
+  r0: number;
+  r1: number;
+  /** Clear opening between the bounding ribs' inner faces, piece mm. */
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  flat: boolean;
+  depth: number;
+}
+
+/** Shelves that sit inside the grid; ones that run past its outer ribs are left out (validation says so). */
+export function resolveShelves(g: Pick<GridDesign, 'shelves' | 'diagonal'>, xs: number[], ys: number[], t: number): GridOpening[] {
+  if (g.diagonal) return [];
+  return (g.shelves ?? []).flatMap((sh, shelf): GridOpening[] => {
+    const c0 = Math.round(sh.col);
+    const r0 = Math.round(sh.row);
+    const c1 = c0 + Math.max(1, Math.round(sh.w));
+    const r1 = r0 + Math.max(1, Math.round(sh.h));
+    if (!(c0 >= 0 && r0 >= 0 && c1 <= xs.length - 1 && r1 <= ys.length - 1)) return [];
+    return [{ shelf, c0, c1, r0, r1, x0: xs[c0] + t / 2, x1: xs[c1] - t / 2, y0: ys[r0] + t / 2, y1: ys[r1] - t / 2, flat: !!sh.flat, depth: Math.max(1, sh.depth) }];
+  });
+}
+
+/**
+ * Blend the relief to each flat shelf's depth: exactly level over the opening and its bounding
+ * ribs, easing back to the pattern over `blend` mm. Changing the field (not single ribs) keeps the
+ * two ribs at every joint the same depth.
+ */
+function flattenAround(base: (x: number, y: number) => number, openings: GridOpening[], t: number, blend: number) {
+  const flats = openings.filter((o) => o.flat);
+  if (!flats.length) return base;
+  const B = Math.max(1, blend);
+  return (x: number, y: number) => {
+    const h = base(x, y);
+    let w = 0;
+    let target = h;
+    for (const o of flats) {
+      const dx = Math.max(o.x0 - t - x, 0, x - o.x1 - t);
+      const dy = Math.max(o.y0 - t - y, 0, y - o.y1 - t);
+      const u = Math.hypot(dx, dy) / B;
+      if (u >= 1) continue;
+      const k = 1 - u * u * (3 - 2 * u);
+      if (k > w) (w = k), (target = o.depth);
+    }
+    return h + (target - h) * w;
+  };
 }
 
 /** The relief pattern as a field over the piece, 0..1. */
@@ -118,6 +182,10 @@ export function ribPositions(span: number, n: number): number[] {
 interface RibSpec {
   set: RibSet;
   id: string;
+  /** Whole-line id and index (pieces of a split rib share them) and where the piece starts on it. */
+  line: string;
+  index: number;
+  offset: number;
   pos: number;
   origin: [number, number];
   dir: [number, number];
@@ -135,6 +203,9 @@ function straightSpecs(g: GridDesign, W: number, H: number): { rows: RibSpec[]; 
   const rows = ys.map((y, i): RibSpec => ({
     set: 'rows',
     id: `H${i + 1}`,
+    line: `H${i + 1}`,
+    index: i,
+    offset: 0,
     pos: y,
     origin: [0, y],
     dir: [1, 0],
@@ -145,6 +216,9 @@ function straightSpecs(g: GridDesign, W: number, H: number): { rows: RibSpec[]; 
   const cols = xs.map((x, j): RibSpec => ({
     set: 'cols',
     id: `V${j + 1}`,
+    line: `V${j + 1}`,
+    index: j,
+    offset: 0,
     pos: x,
     origin: [x, 0],
     dir: [0, 1],
@@ -207,6 +281,9 @@ function diagonalSpecs(g: GridDesign, W: number, H: number, t: number): { rows: 
   const rows = liveRows.map((r, i): RibSpec => ({
     set: 'rows',
     id: `A${i + 1}`,
+    line: `A${i + 1}`,
+    index: i,
+    offset: 0,
     pos: r.q,
     origin: at(r.lo, r.q),
     dir: [C45, C45],
@@ -217,6 +294,9 @@ function diagonalSpecs(g: GridDesign, W: number, H: number, t: number): { rows: 
   const cols = liveCols.map((c, j): RibSpec => ({
     set: 'cols',
     id: `B${j + 1}`,
+    line: `B${j + 1}`,
+    index: j,
+    offset: 0,
     pos: c.q,
     origin: at(c.q, c.lo),
     dir: [-C45, C45],
@@ -227,15 +307,102 @@ function diagonalSpecs(g: GridDesign, W: number, H: number, t: number): { rows: 
   return { rows, cols, xs: liveCols.map((c) => c.q), ys: liveRows.map((r) => r.q) };
 }
 
+/**
+ * Cut the ribs back around shelf openings. Ribs crossing an opening stop flush with the outer
+ * face of its wall rib, so their last slot runs off the end and leaves a half-lap tongue; joints
+ * inside an opening go. Slots stay where they were on the whole rib, so a split rib is still
+ * gang-cut full length with its set and the waste sawn out afterwards.
+ */
+function cutOpenings(
+  specs: { rows: RibSpec[]; cols: RibSpec[]; xs: number[]; ys: number[] },
+  openings: GridOpening[],
+  slotWidth: number,
+): { rows: RibSpec[]; cols: RibSpec[] } {
+  const { xs, ys } = specs;
+  const half = slotWidth / 2;
+  const eps = 1e-6;
+  // Row i and col j cross inside an opening: no joint.
+  const opened = (i: number, j: number) => openings.some((o) => o.r0 < i && i < o.r1 && o.c0 < j && j < o.c1);
+
+  interface Piece {
+    line: RibSpec;
+    start: number;
+    end: number;
+    /** Line indices of the crossing set. */
+    joints: number[];
+    id: string;
+  }
+  const split = (line: RibSpec, k: number, rows: boolean): Piece[] => {
+    const at = rows ? xs : ys;
+    const gaps = openings
+      .filter((o) => (rows ? o.r0 < k && k < o.r1 : o.c0 < k && k < o.c1))
+      .map((o): [number, number] => (rows ? [xs[o.c0] + half, xs[o.c1] - half] : [ys[o.r0] + half, ys[o.r1] - half]))
+      .sort((p, q) => p[0] - q[0]);
+    const pieces: Piece[] = [];
+    let start = 0;
+    const close = (end: number) => {
+      // A sliver between two neighbouring openings is all slot: leave it out.
+      if (end - start >= slotWidth * 1.5) {
+        const joints = at.flatMap((v, j) => (v >= start - eps && v <= end + eps && !(rows ? opened(k, j) : opened(j, k)) ? [j] : []));
+        pieces.push({ line, start, end, joints, id: line.id });
+      }
+    };
+    for (const [a, b] of gaps) {
+      if (b <= start) continue;
+      if (a > start) close(a);
+      start = Math.max(start, b);
+    }
+    if (line.length > start) close(line.length);
+    return pieces;
+  };
+  let rows = specs.rows.flatMap((r, i) => split(r, i, true));
+  let cols = specs.cols.flatMap((c, j) => split(c, j, false));
+  // Keep only joints both ribs still have, and pieces that still have a joint.
+  const size = () => [...rows, ...cols].reduce((n, p) => n + 1 + p.joints.length, 0);
+  for (let before = -1; before !== size(); ) {
+    before = size();
+    const fromRows = new Set(rows.flatMap((p) => p.joints.map((j) => `${p.line.index},${j}`)));
+    const fromCols = new Set(cols.flatMap((p) => p.joints.map((i) => `${i},${p.line.index}`)));
+    for (const p of rows) p.joints = p.joints.filter((j) => fromCols.has(`${p.line.index},${j}`));
+    for (const p of cols) p.joints = p.joints.filter((i) => fromRows.has(`${i},${p.line.index}`));
+    rows = rows.filter((p) => p.joints.length > 0);
+    cols = cols.filter((p) => p.joints.length > 0);
+  }
+  // Letters for split ribs, then crossing ids that name the piece crossed.
+  for (const set of [rows, cols]) {
+    const by = new Map<number, Piece[]>();
+    for (const p of set) by.set(p.line.index, [...(by.get(p.line.index) ?? []), p]);
+    for (const ps of by.values()) if (ps.length > 1) ps.forEach((p, n) => (p.id = p.line.id + String.fromCharCode(97 + n)));
+  }
+  const pieceAt = (set: Piece[], k: number, v: number) => set.find((p) => p.line.index === k && v >= p.start - 1e-6 && v <= p.end + 1e-6)?.id ?? '';
+  const toSpec = (p: Piece, rowsSet: boolean): RibSpec => {
+    const { line } = p;
+    return {
+      ...line,
+      id: p.id,
+      offset: p.start,
+      origin: [line.origin[0] + line.dir[0] * p.start, line.origin[1] + line.dir[1] * p.start],
+      length: p.end - p.start,
+      centre: line.centre - p.start,
+      crossings: p.joints.map((j) =>
+        rowsSet ? { at: xs[j] - p.start, id: pieceAt(cols, j, ys[line.index]) } : { at: ys[j] - p.start, id: pieceAt(rows, j, xs[line.index]) },
+      ),
+    };
+  };
+  return { rows: rows.map((p) => toSpec(p, true)), cols: cols.map((p) => toSpec(p, false)) };
+}
+
 export function buildGridPlan(g: GridDesign): GridPlan {
   const W = Math.max(1, g.width);
   const H = Math.max(1, g.height);
   const t = Math.max(0.1, g.thickness);
   const f = gridField(g);
-  const depthAt = (x: number, y: number) => g.baseDepth + g.relief * f(x, y);
   const diagonal = !!g.diagonal;
-  const specs = diagonal ? diagonalSpecs(g, W, H, t) : straightSpecs(g, W, H);
+  const lines = diagonal ? diagonalSpecs(g, W, H, t) : straightSpecs(g, W, H);
+  const openings = resolveShelves(g, lines.xs, lines.ys, t);
   const slotWidth = t + Math.max(0, g.clearance);
+  const depthAt = flattenAround((x, y) => g.baseDepth + g.relief * f(x, y), openings, t, Math.max(W / lines.xs.length, H / lines.ys.length));
+  const specs = openings.length ? { ...lines, ...cutOpenings(lines, openings, slotWidth) } : lines;
   const zs = g.slotHeight;
   const N = Math.max(16, Math.round(g.samples));
   const rowsFrom = g.frontSet === 'rows' ? 'back' : 'front';
@@ -255,6 +422,7 @@ export function buildGridPlan(g: GridDesign): GridPlan {
         z1: slotsFrom === 'back' ? zs : depth,
         depth,
         crossing: id,
+        atEnd: at - slotWidth / 2 <= 1e-6 || at + slotWidth / 2 >= length - 1e-6,
       };
     });
     const profile: [number, number][] = [];
@@ -273,6 +441,8 @@ export function buildGridPlan(g: GridDesign): GridPlan {
       index,
       key,
       id: spec.id,
+      line: spec.line,
+      offset: spec.offset,
       pos: spec.pos,
       length,
       origin,
@@ -287,8 +457,8 @@ export function buildGridPlan(g: GridDesign): GridPlan {
     };
   };
 
-  const rows = specs.rows.map((r, i) => make(r, i, i));
-  const cols = specs.cols.map((c, j) => make(c, j, rows.length + j));
+  const rows = specs.rows.map((r, i) => make(r, r.index, i));
+  const cols = specs.cols.map((c, j) => make(c, c.index, rows.length + j));
   let zMax = 0;
   for (const r of [...rows, ...cols]) zMax = Math.max(zMax, r.maxDepth);
   const D = (W + H) * C45;
@@ -304,6 +474,7 @@ export function buildGridPlan(g: GridDesign): GridPlan {
     diagonal,
     rows,
     cols,
+    openings,
     depthAt,
     bounds: { min: [0, 0, 0], max: [W, H, zMax] },
   };
@@ -331,7 +502,7 @@ function ribOutline(
     pts.push([L, 0]);
     const desc = [...sorted].reverse();
     let si = 0;
-    const inside = (s: number) => sorted.some((sl) => s > sl.a && s < sl.b);
+    const inside = (s: number) => sorted.some((sl) => s >= sl.a - 1e-9 && s <= sl.b + 1e-9);
     for (let k = profile.length - 1; k >= 0; k--) {
       const [s] = profile[k];
       while (si < desc.length && desc[si].b >= s) {
@@ -350,6 +521,33 @@ function ribOutline(
   const first = out[0];
   const last = out[out.length - 1];
   if (out.length > 1 && Math.abs(first[0] - last[0]) < 1e-9 && Math.abs(first[1] - last[1]) < 1e-9) out.pop();
+  return dropSpikes(out);
+}
+
+/**
+ * Remove zero-width spikes from a closed outline: points where the edge doubles straight back
+ * on itself. They appear where a slot runs off the end of a rib.
+ */
+function dropSpikes(pts: [number, number][]): [number, number][] {
+  const out = [...pts];
+  for (let changed = true; changed && out.length > 3; ) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 3; i++) {
+      const p = out[(i + out.length - 1) % out.length];
+      const q = out[i];
+      const r = out[(i + 1) % out.length];
+      const ux = q[0] - p[0];
+      const uy = q[1] - p[1];
+      const vx = r[0] - q[0];
+      const vy = r[1] - q[1];
+      const same = Math.hypot(ux, uy) < 1e-9 || Math.hypot(vx, vy) < 1e-9;
+      if (same || (Math.abs(ux * vy - uy * vx) < 1e-9 && ux * vx + uy * vy < 0)) {
+        out.splice(i, 1);
+        changed = true;
+        i--;
+      }
+    }
+  }
   return out;
 }
 
@@ -423,20 +621,36 @@ export function packBlanks<R extends { length: number }>(
   return { placements, sheets: bottoms.length, overflow };
 }
 
-/** Rip every blank in a set to the same height and pack them onto sheets. */
+/**
+ * Rip every blank in a set to the same height and pack them onto sheets. The pieces of a rib
+ * split by a shelf share one full-length blank, so its slots are gang-cut with the rest of the set.
+ */
 export function nestGrid(plan: GridPlan, g: GridDesign): GridNest {
   const tallest = (ribs: GridRib[]) => Math.max(0, ...ribs.map((r) => r.maxDepth));
   const blankHeight: Record<RibSet, number> = {
     rows: Math.ceil(tallest(plan.rows) + BLANK_ALLOWANCE),
     cols: Math.ceil(tallest(plan.cols) + BLANK_ALLOWANCE),
   };
+  const blanks = (ribs: GridRib[]) => {
+    const by = new Map<number, GridRib[]>();
+    for (const r of ribs) by.set(r.index, [...(by.get(r.index) ?? []), r]);
+    return [...by.values()].map((pieces) => {
+      const from = Math.min(...pieces.map((p) => p.offset));
+      return { pieces, from, length: Math.max(...pieces.map((p) => p.offset + p.length)) - from };
+    });
+  };
   const packed = packBlanks(
     [
-      { h: blankHeight.rows, ribs: plan.rows },
-      { h: blankHeight.cols, ribs: plan.cols },
+      { h: blankHeight.rows, ribs: blanks(plan.rows) },
+      { h: blankHeight.cols, ribs: blanks(plan.cols) },
     ],
     g.sheet,
     g.kerf,
   );
-  return { blankHeight, ...packed };
+  return {
+    blankHeight,
+    placements: packed.placements.flatMap((p) => p.rib.pieces.map((rib) => ({ ...p, rib, x: p.x + rib.offset - p.rib.from, w: rib.length }))),
+    sheets: packed.sheets,
+    overflow: packed.overflow.flatMap((b) => b.pieces),
+  };
 }

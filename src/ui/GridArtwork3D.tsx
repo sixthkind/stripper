@@ -178,7 +178,7 @@ export function GridArtwork3D({ plan, woodRows, woodCols, paint, backplate, plat
   const rowMats = useWoodMaterials(woodRows, plies, stain);
   const colMats = useWoodMaterials(woodCols, plies, stain);
   const coat = usePaintMaterials(paint.finish);
-  const counts = useMemo(() => ({ rows: plan.rows.length, cols: plan.cols.length }), [plan.rows.length, plan.cols.length]);
+  const counts = useMemo(() => ({ rows: plan.ys.length, cols: plan.xs.length }), [plan.ys.length, plan.xs.length]);
   const { faces, edges } = ribPaintedSurfaces(paint);
   return (
     <group>

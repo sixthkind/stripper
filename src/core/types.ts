@@ -330,6 +330,25 @@ export interface GridDesign {
   pattern: PatternConfig;
   woodRows: WoodType;
   woodCols: WoodType;
+  /** Openings cut out of the grid to make shelves (axis-aligned grids only). */
+  shelves: GridShelf[];
+}
+
+/**
+ * A rectangle of cells opened up into a shelf. Cell (col, row) lies between vertical ribs col and
+ * col + 1 and horizontal ribs row and row + 1, counted from the left and the bottom (0-based).
+ * The ribs crossing the opening are cut back to its walls; the horizontal rib under it is the shelf.
+ */
+export interface GridShelf {
+  col: number;
+  row: number;
+  /** Size in cells. */
+  w: number;
+  h: number;
+  /** Bring the relief to `depth` around the opening, so the shelf, walls and top have a level front edge. */
+  flat: boolean;
+  /** Shelf depth from the wall when flat, mm. */
+  depth: number;
 }
 
 

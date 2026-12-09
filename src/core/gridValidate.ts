@@ -6,6 +6,8 @@ import type { GridNest, GridPlan, GridRib } from './grid';
 export const MIN_SLOT_MATERIAL = 8;
 /** Narrowest open cell that is still practical to assemble and finish, mm. */
 export const MIN_CELL_GAP = 15;
+/** Shallowest shelf floor worth calling a shelf, mm. */
+export const MIN_SHELF_DEPTH = 50;
 /** Least material between an end slot and the end of its rib, mm. */
 export const MIN_END_MATERIAL = 10;
 
@@ -62,6 +64,7 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
   let end: { left: number; rib: GridRib } | null = null;
   for (const rib of [...plan.rows, ...plan.cols]) {
     for (const sl of rib.slots) {
+      if (sl.atEnd) continue; // a shelf piece's tongue: meant to run off the end
       const left = Math.min(sl.a, rib.length - sl.b);
       if (!end || left < end.left) end = { left, rib };
     }
@@ -82,6 +85,8 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
       });
     }
   }
+
+  validateShelves(g, plan).forEach(push);
 
   // Half-lap material: the front-slotted set keeps 0..slotHeight under each slot; the
   // back-slotted set keeps slotHeight..depth over each slot.
@@ -145,4 +150,60 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
     push({ severity: 'info', message: `The blanks need ${nest.sheets} sheets of ${fmt(g.sheet.width)} × ${fmt(g.sheet.height)} mm.` });
   }
   return issues;
+}
+
+/** Shelf openings: where they are, whether they apply, and what they leave hanging. */
+export function validateShelves(g: GridDesign, plan: GridPlan): Issue[] {
+  const out: Issue[] = [];
+  const shelves = g.shelves ?? [];
+  if (!shelves.length) return out;
+  if (plan.diagonal) {
+    out.push({ severity: 'info', message: 'Shelves are left out on a grid turned 45°: the ribs under an opening would slope.' });
+    return out;
+  }
+  const used = new Set(plan.openings.map((o) => o.shelf));
+  const cellsX = plan.xs.length - 1;
+  const cellsY = plan.ys.length - 1;
+  shelves.forEach((_, i) => {
+    if (!used.has(i)) {
+      out.push({
+        severity: 'warning',
+        message: `Shelf ${i + 1} runs past the outer ribs and is left out. The grid has ${cellsX} × ${cellsY} cells.`,
+      });
+    }
+  });
+  const os = plan.openings;
+  for (let a = 0; a < os.length; a++) {
+    for (let b = a + 1; b < os.length; b++) {
+      const p = os[a];
+      const q = os[b];
+      if (p.c0 < q.c1 && q.c0 < p.c1 && p.r0 < q.r1 && q.r0 < p.r1) {
+        out.push({ severity: 'warning', message: `Shelves ${p.shelf + 1} and ${q.shelf + 1} overlap, so they merge into one uneven opening.` });
+      }
+    }
+  }
+  // A piece left with one joint hangs on a single glued half-lap.
+  const loose = [...plan.rows, ...plan.cols].filter((r) => r.slots.length < 2);
+  if (loose.length) {
+    out.push({
+      severity: 'warning',
+      strip: loose[0].key,
+      message: `${loose.map((r) => r.id).join(', ')} ${loose.length === 1 ? 'is' : 'are'} held by a single joint after cutting the shelves. Glue ${loose.length === 1 ? 'it' : 'them'} well, or move the shelf in from the edge.`,
+    });
+  }
+  // Floor depth: what you can actually stand things on.
+  for (const o of os) {
+    const floor = plan.rows.find((r) => r.index === o.r0 && r.offset <= o.x0 && r.offset + r.length >= o.x1);
+    if (!floor) continue;
+    let lo = Infinity;
+    for (const [s, z] of floor.profile) if (s + floor.offset >= o.x0 && s + floor.offset <= o.x1) lo = Math.min(lo, z);
+    if (lo < MIN_SHELF_DEPTH) {
+      out.push({
+        severity: 'warning',
+        strip: floor.key,
+        message: `Shelf ${o.shelf + 1} is only ${fmt(lo)} mm deep at its shallowest. Tick Flat and set a deeper shelf, or raise the base depth.`,
+      });
+    }
+  }
+  return out;
 }

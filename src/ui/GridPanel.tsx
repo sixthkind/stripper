@@ -7,6 +7,7 @@ import { fmtLen, NumberField, Select } from './fields';
 import { Section, TabbedPanel } from './Section';
 import { PaintPanel } from './PaintPanel';
 import { PatternSection } from './PatternSection';
+import { ShelfEditor } from './ShelfEditor';
 import { BackplatePanel, WOOD_OPTIONS, WoodSwatch } from './BackplatePanel';
 
 export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNest; plate: PlateBox | null }) {
@@ -18,7 +19,7 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
   const sx = plan.spacing.x;
   const sy = plan.spacing.y;
   const diag = plan.diagonal;
-  const longest = (ribs: GridPlan['rows']) => Math.max(0, ...ribs.map((r) => r.length));
+  const longest = (ribs: GridPlan['rows']) => Math.max(0, ...ribs.map((r) => r.offset + r.length));
   const slotMax = Math.max(MIN_SLOT_MATERIAL, g.baseDepth - MIN_SLOT_MATERIAL);
   const setNames: [string, string] = diag ? ['Rising ribs', 'Falling ribs'] : ['Horizontal ribs', 'Vertical ribs'];
 
@@ -67,9 +68,9 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
         <dl className="derived">
           <dt>Blanks</dt>
           <dd>
-            {plan.rows.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.rows), u)} × {fmtLen(nest.blankHeight.rows, u)}
+            {plan.ys.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.rows), u)} × {fmtLen(nest.blankHeight.rows, u)}
             <br />
-            {plan.cols.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.cols), u)} × {fmtLen(nest.blankHeight.cols, u)}
+            {plan.xs.length} × {diag ? 'up to ' : ''}{fmtLen(longest(plan.cols), u)} × {fmtLen(nest.blankHeight.cols, u)}
           </dd>
           <dt>Sheets</dt>
           <dd>{nest.sheets}</dd>
@@ -107,6 +108,9 @@ export function GridPanel({ plan, nest, plate }: { plan: GridPlan; nest: GridNes
         <button onClick={() => up({ slotHeight: Math.round(g.baseDepth / 2) })} title="Half the base depth: equal material on both ribs at the shallowest crossing">
           Set slot height to half the base depth
         </button>
+
+        <h3 className="panel-heading">Shelves</h3>
+        <ShelfEditor g={g} plan={plan} units={u} onChange={(shelves) => up({ shelves })} />
       </Section>
 
       <Section title="Finish">
