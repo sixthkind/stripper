@@ -111,8 +111,8 @@ export interface GridOpening {
 }
 
 /** Shelves that sit inside the grid; ones that run past its outer ribs are left out (validation says so). */
-export function resolveShelves(g: Pick<GridDesign, 'shelves' | 'diagonal'>, xs: number[], ys: number[], t: number): GridOpening[] {
-  if (g.diagonal) return [];
+export function resolveShelves(g: Pick<GridDesign, 'shelves' | 'diagonal'> & Partial<Pick<GridDesign, 'shelvesOn'>>, xs: number[], ys: number[], t: number): GridOpening[] {
+  if (g.diagonal || g.shelvesOn === false) return [];
   return (g.shelves ?? []).flatMap((sh, shelf): GridOpening[] => {
     const c0 = Math.round(sh.col);
     const r0 = Math.round(sh.row);

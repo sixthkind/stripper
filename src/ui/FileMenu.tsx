@@ -18,6 +18,10 @@ const SAVE_NAMES: Record<DesignMode, string> = {
   penrose: 'penrose-art.json',
   lines: 'line-art.json',
   kagome: 'kagome-art.json',
+  contour: 'contour-art.json',
+  pins: 'pin-art.json',
+  halftone: 'halftone-art.json',
+  slats: 'slat-art.json',
 };
 
 /** File menu (save / open / demo / reset), shared by all design modes. */

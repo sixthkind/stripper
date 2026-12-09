@@ -1,6 +1,6 @@
 # Experiments
 
-A sandbox for patterns that work but are not main designs (Tri-grid, Hex, and the line experiments: Octagon, Skew grid, Penrose, Free lines, Kagome slider). The main designs are Strips and Grid.
+A sandbox for patterns that work but are not main designs (Tri-grid, Hex, the line experiments: Octagon, Skew grid, Penrose, Free lines, Kagome slider, and the piece experiments: Contour layers, Pin-art, Halftone panel, Angled slats). The main designs are Strips and Grid.
 
 - Main-design code must not import from this folder. Only the `EXPERIMENTS` registry in `index.tsx` is used by `ui/App.tsx` and `ui/FileMenu.tsx`.
 - Their design types, defaults, project merge and store actions live in `core/`, `export/project.ts` and `state/store.ts` so saved projects keep loading.

@@ -492,8 +492,15 @@ export function stripSpans(keep: (y: number) => boolean, ys: number[], minLen: n
 
 /** Marching squares: the contour at signed-distance `level` (mm) as polylines in piece mm. */
 export function logoContours(field: LogoField, level: number): [number, number][][] {
-  const { nx, ny, cell, sdf } = field;
-  const v = (i: number, j: number) => sdf[j * nx + i] - level;
+  return isoContours(field.sdf, field.nx, field.ny, field.cell, level);
+}
+
+/**
+ * Marching squares on a grid of values (node (i, j) at (i·cell, j·cell), row-major): the
+ * contour at `level` as polylines in mm. Closed loops repeat their first point at the end.
+ */
+export function isoContours(values: ArrayLike<number>, nx: number, ny: number, cell: number, level: number): [number, number][][] {
+  const v = (i: number, j: number) => values[j * nx + i] - level;
   // Edge ids: horizontal edge from (i,j) to (i+1,j) = 2·(j·nx+i); vertical (i,j)–(i,j+1) = 2·(j·nx+i)+1.
   const pt = new Map<number, [number, number]>();
   const hEdge = (i: number, j: number) => {

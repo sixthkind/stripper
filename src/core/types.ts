@@ -276,7 +276,7 @@ export interface PatternConfig {
 }
 
 /** Which kind of piece is being designed. */
-export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex' | 'oct' | 'skew' | 'penrose' | 'lines' | 'kagome';
+export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex' | 'oct' | 'skew' | 'penrose' | 'lines' | 'kagome' | 'contour' | 'pins' | 'halftone' | 'slats';
 
 /**
  * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
@@ -332,6 +332,8 @@ export interface GridDesign {
   woodCols: WoodType;
   /** Openings cut out of the grid to make shelves (axis-aligned grids only). */
   shelves: GridShelf[];
+  /** Turns every shelf off (or back on) at once, keeping them for later. */
+  shelvesOn: boolean;
 }
 
 /**
@@ -540,6 +542,98 @@ export interface KagomeDesign extends LineRibDesign {
 /** The design keys of the line experiments. */
 export type LineModeKey = 'oct' | 'skew' | 'penrose' | 'lines' | 'kagome';
 
+/** Settings shared by the piece experiments (contour layers, pin-art, halftone, slats). */
+export interface PieceDesign {
+  width: number;
+  height: number;
+  /** Measured plywood thickness, mm. */
+  thickness: number;
+  relief: number;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  pattern: PatternConfig;
+}
+
+/**
+ * Contour layers (topographic stack): a full backboard plus one layer of ply per `thickness`
+ * of relief. Layer k is the region where the relief is at least (k − ½) × thickness, cut
+ * along its contour, and glued onto the layer below inside the outline printed on it.
+ */
+export interface ContourDesign extends PieceDesign {
+  /** Narrowest part a piece may have (necks, islands), mm: about a jigsaw blade's turning room. */
+  minFeature: number;
+  /** Alternate the two woods layer by layer (a striped topo look). */
+  alternate: boolean;
+  woodA: WoodType;
+  woodB: WoodType;
+}
+
+/**
+ * Pin-art: square sticks crosscut to a few set lengths and glued end-on to a backboard on a
+ * grid. A stick is `plies` strips of ply, each `plies` × thickness wide, glued face to face.
+ */
+export interface PinsDesign extends PieceDesign {
+  plies: number;
+  /** Air between neighbouring pins, mm. */
+  gap: number;
+  layout: 'square' | 'brick';
+  /** Shortest pin, mm. */
+  baseDepth: number;
+  /** Number of different lengths (stop-block settings). */
+  levels: number;
+  wood: WoodType;
+  boardWood: WoodType;
+}
+
+/**
+ * Halftone drill panel: a grid of holes whose size (or depth) follows the pattern, drilled
+ * with a few Forstner bits. Mount it over the backplate so the holes read dark.
+ */
+export interface HalftoneDesign extends PieceDesign {
+  /** Centre to centre distance between neighbouring holes, mm. */
+  pitch: number;
+  layout: 'square' | 'hex';
+  mode: 'size' | 'depth';
+  /** Bit diameters you have, mm (size mode). */
+  bits: number[];
+  /** The one bit for depth mode, mm. */
+  depthBit: number;
+  /** Depth-stop settings between 0 and the deepest hole (depth mode). */
+  depthSteps: number;
+  /** Deepest hole (depth mode), mm. */
+  maxDepth: number;
+  /** Least wood between neighbouring holes, mm. */
+  minWeb: number;
+  /** No hole closer than this to the edge, mm. */
+  margin: number;
+  wood: WoodType;
+}
+
+/**
+ * Angled slats: identical full-height slats between a top and a bottom rail, each turning on
+ * dowel pivots and fixed at its own angle. One angle per slat, so the pattern changes only
+ * across the piece: the pattern is averaged down each slat's column.
+ */
+export interface SlatsDesign extends PieceDesign {
+  slatWidth: number;
+  /** Pivot to pivot, mm. */
+  pitch: number;
+  /** 'relief': slats follow the slope of the relief; 'shade': brighter pattern = slat turned to face the light. */
+  mapping: 'relief' | 'shade';
+  /** Steepest slat angle either way, degrees (0 = slat flat to the wall). */
+  maxAngle: number;
+  /** Shade mapping: the light comes from the left, this far round from straight on, degrees. */
+  light: number;
+  /** Rails stand out from the wall this far, mm. */
+  railDepth: number;
+  dowel: number;
+  wood: WoodType;
+}
+
+/** The design keys of the piece experiments. */
+export type PieceModeKey = 'contour' | 'pins' | 'halftone' | 'slats';
+
 export interface Design {
   mode: DesignMode;
   grid: GridDesign;
@@ -550,6 +644,10 @@ export interface Design {
   penrose: PenroseDesign;
   lines: LinesDesign;
   kagome: KagomeDesign;
+  contour: ContourDesign;
+  pins: PinsDesign;
+  halftone: HalftoneDesign;
+  slats: SlatsDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */

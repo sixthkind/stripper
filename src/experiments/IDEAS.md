@@ -15,6 +15,15 @@ Notes for trying new patterns. The modes in this folder are working experiments;
 | Free lines | any | two ribs, half-lap; star, iris, stitching or custom |
 | Kagome slider | 3, at 60°, slid | two ribs, half-lap; between Tri-grid (0) and Hex (0.5) |
 
+Piece experiments (not rib lattices):
+
+| Mode | Technique | Tools |
+| --- | --- | --- |
+| Contour layers | one ply layer per contour, stacked on a backboard | jigsaw, scroll saw or CNC 2D |
+| Pin-art | square pins at a few lengths, end-on on a board | table saw, stop block |
+| Halftone panel | holes sized (or deepened) by the pattern | drill press + Forstner bits, or CNC |
+| Angled slats | identical slats on pivots, each at its own angle | table saw, drill, dowelling jig |
+
 The last five run on the general line engine (`lines.ts`): any list of lines plus a stacking order, one slot height, slot width per crossing angle, gang-cut stacks found automatically.
 
 ## Rules that decide what is buildable
@@ -45,6 +54,12 @@ The last five run on the general line engine (`lines.ts`): any list of lines plu
 ## Candidates
 
 (none yet)
+
+## Piece experiments: notes
+
+- **Contour layers**: located by printing the next layer's outline on each piece (spray-mounted pattern, paper left on), not dowels. Feathered tips where a contour grazes the board edge are expected; the narrow check ignores spots under 1.5 × minFeature².
+- **Angled slats**: full-height slats can take only one angle, so the picture changes only across the piece. Segmented slats on mitre-cut wedges would give a 2D picture but many more parts; not built.
+- Further piece ideas from the same brainstorm, not built: shadow-box layers (stacked cut-out sheets on spacers), radial strips (wedge strips glued into a disc), concentric rings raised to different depths, faceted (low-poly) tiles. Kerf-bent waves and ply-edge mosaics were judged not template-friendly.
 
 ## Ideas not pursued
 

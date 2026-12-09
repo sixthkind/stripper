@@ -183,4 +183,15 @@ describe('grid shelves', () => {
     expect(all(p).every((r) => r.id === r.line && r.offset === 0)).toBe(true);
     expect(all(p).flatMap((r) => r.slots).some((s) => s.atEnd)).toBe(false);
   });
+
+  it('the shelves toggle leaves every shelf out but keeps them, and old files load with shelves on', () => {
+    const off = grid({ shelves: [shelf(), shelf({ col: 6, row: 5, w: 2, h: 2 })], shelvesOn: false });
+    const p = buildGridPlan(off);
+    expect(p.openings).toEqual([]);
+    expect(JSON.stringify(p.rows.map((r) => r.outline))).toBe(JSON.stringify(buildGridPlan(grid()).rows.map((r) => r.outline)));
+    expect(validateGrid(off, p, nestGrid(p, off)).some((i) => /shel/i.test(i.message))).toBe(false);
+    expect(off.shelves).toHaveLength(2);
+    expect(buildGridPlan({ ...off, shelvesOn: true }).openings).toHaveLength(2);
+    expect(parseDesign(JSON.stringify({ design: { grid: { shelves: [shelf()] } } })).grid.shelvesOn).toBe(true);
+  });
 });

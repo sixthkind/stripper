@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { defaultDesign } from '../core/defaults';
 import { parseDesign, serializeDesign } from '../export/project';
-import type { Design, GridDesign, Paint, HexDesign, LineModeKey, PatternConfig, PresetParams, TriDesign } from '../core/types';
+import type { Design, GridDesign, Paint, HexDesign, LineModeKey, PatternConfig, PieceModeKey, PresetParams, TriDesign } from '../core/types';
 
 export type View = '3d' | 'room' | 'template' | 'split' | 'guide' | 'mounting' | 'outline';
 
@@ -31,6 +31,10 @@ interface State {
   updateLineMode: <K extends LineModeKey>(key: K, patch: Partial<Design[K]>) => void;
   updateLineModePattern: (key: LineModeKey, patch: Partial<PatternConfig>) => void;
   updateLineModeParams: (key: LineModeKey, patch: Partial<PresetParams>) => void;
+  /** The piece experiments (contour layers, pin-art, halftone, slats), by design key. */
+  updatePiece: <K extends PieceModeKey>(key: K, patch: Partial<Design[K]>) => void;
+  updatePiecePattern: (key: PieceModeKey, patch: Partial<PatternConfig>) => void;
+  updatePieceParams: (key: PieceModeKey, patch: Partial<PresetParams>) => void;
   setView: (v: View) => void;
   setHoverStrip: (i: number | null) => void;
   setSelectedKey: (id: string | null) => void;
@@ -98,6 +102,14 @@ export const useStore = create<State>((set) => ({
   updateLineModePattern: (key, patch) =>
     set((s) => ({ design: { ...s.design, [key]: { ...s.design[key], pattern: { ...s.design[key].pattern, ...patch } } } })),
   updateLineModeParams: (key, patch) =>
+    set((s) => {
+      const g = s.design[key];
+      return { design: { ...s.design, [key]: { ...g, pattern: { ...g.pattern, params: { ...g.pattern.params, ...patch } } } } };
+    }),
+  updatePiece: (key, patch) => set((s) => ({ design: { ...s.design, [key]: { ...s.design[key], ...patch } } })),
+  updatePiecePattern: (key, patch) =>
+    set((s) => ({ design: { ...s.design, [key]: { ...s.design[key], pattern: { ...s.design[key].pattern, ...patch } } } })),
+  updatePieceParams: (key, patch) =>
     set((s) => {
       const g = s.design[key];
       return { design: { ...s.design, [key]: { ...g, pattern: { ...g.pattern, params: { ...g.pattern.params, ...patch } } } } };
