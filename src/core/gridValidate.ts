@@ -156,7 +156,7 @@ export function validateGrid(g: GridDesign, plan: GridPlan, nest: GridNest): Iss
 export function validateShelves(g: GridDesign, plan: GridPlan): Issue[] {
   const out: Issue[] = [];
   const shelves = g.shelves ?? [];
-  if (!shelves.length) return out;
+  if (!shelves.length || g.shelvesOn === false) return out;
   if (plan.diagonal) {
     out.push({ severity: 'info', message: 'Shelves are left out on a grid turned 45°: the ribs under an opening would slope.' });
     return out;

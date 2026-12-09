@@ -34,7 +34,7 @@ Switch **Strips | Grid** in the top bar to design a different kind of piece: two
 - **Settings**: finished width and height, measured ply thickness, number of horizontal and vertical ribs, base depth plus relief, slot height and clearance, which set runs unbroken across the front, and a pattern (the same presets, or an image heightmap).
 - **Built to be buildable**: every slot bottom sits at the same height above the back, and each set's slots are in the same places on every rib. Every blank in a set is ripped to the same height. So you can clamp a whole set into a stack and gang-cut all its slots at once, before cutting any curves.
 - **Rotate grid 45°**: turns both sets to ±45° inside the same width × height rectangle, so the piece is still a square (or whatever rectangle you set) and the ribs become shorter toward the corners. Rib lengths are worked out for you. Ribs that would be held by fewer than two joints are left out, and the ends are cut square, so the edge is stepped. Each blank carries a centre tick, and every set's slots are at the same offsets from it, so a set can still be stacked on the ticks and gang-cut.
-- **Shelves** (Shape tab): open up a rectangle of cells to make a usable shelf. Drag across the cell map to add one, or set its cells by number. The horizontal rib under the opening is the shelf, the vertical ribs at its sides are its walls, and it is held up by the vertical ribs below it at every crossing. Ribs that crossed the opening are cut back flush with the wall's outer face, so each ends in a half-lap tongue that drops into the wall's slot; ribs cut on both sides of a shared wall leave it as a free-standing divider. **Flat shelf** levels the relief to a depth you choose over the opening and eases back to the pattern about one cell away, so the shelf, walls and top have straight front edges. Split ribs are nested as one full-length blank: gang-cut their slots with the rest of the set, then saw out the waste along the slot walls. The template lists each shelf's inside size and its floor and wall ribs. Not available on a grid rotated 45°. Checks warn about shelves past the outer ribs, overlapping shelves, pieces left with one joint, and shelves under 50 mm deep.
+- **Shelves** (Shape tab): open up a rectangle of cells to make a usable shelf. Drag across the cell map to add one, or set its cells by number. The horizontal rib under the opening is the shelf, the vertical ribs at its sides are its walls, and it is held up by the vertical ribs below it at every crossing. Ribs that crossed the opening are cut back flush with the wall's outer face, so each ends in a half-lap tongue that drops into the wall's slot; ribs cut on both sides of a shared wall leave it as a free-standing divider. **Flat shelf** levels the relief to a depth you choose over the opening and eases back to the pattern about one cell away, so the shelf, walls and top have straight front edges. Split ribs are nested as one full-length blank: gang-cut their slots with the rest of the set, then saw out the waste along the slot walls. The template lists each shelf's inside size and its floor and wall ribs. **Shelves on** turns every shelf off or back on at once; turned-off shelves are kept, so you can compare the grid with and without them. Not available on a grid rotated 45°. Checks warn about shelves past the outer ribs, overlapping shelves, pieces left with one joint, and shelves under 50 mm deep.
 - **Paint**: the same schemes as Strips (solid, two-colour alternate, gradient, palette, random, shuffle) plus **One colour per rib set**, which gives the two sets their own colours, and **Different colour each side** (face A / face B of every rib). Choose whether the cut edges, the rib faces or the whole rib is painted, matte/satin/gloss, and stain (grain shows through). The 3D view and the room preview show it, and the template gets a colour swatch on every blank plus a colour schedule listing which ribs get which colour. Paint after cutting and before assembly, and keep the slot walls thin or masked, since each coat thickens the joint.
 - **Template**: the blanks nested on your sheet size (rip lines dashed), each rib outlined with its slots, slots labelled with the rib they cross, slot widths, depths and positions, and the build order. Export it as a tiled PDF or a true-scale SVG.
 - **Checks**: material left beside each slot, cell openings, end slots too close to rib ends, saw radius, shelves, and ribs that don't fit on the sheet.
@@ -68,7 +68,7 @@ Choose **3D model** on the Pattern tab and load an **STL, OBJ, PLY or glTF (.glb
 
 ## Experiments
 
-Tri-grid and Hex are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
+Tri-grid, Hex, Octagon, Skew grid, Penrose, Free lines, Kagome slider, Contour layers, Pin-art, Halftone panel and Angled slats are experimental designs. They work like Grid but are kept separate from the main designs while new patterns are tried. Open them from the **Experiments** menu in the top bar; their header shows an *Experiment* badge. Notes on other patterns that could be built are in [`src/experiments/IDEAS.md`](src/experiments/IDEAS.md).
 
 ### Tri-grid (triaxial egg-crate)
 
@@ -87,6 +87,54 @@ Open **Hex** from the Experiments menu for a honeycomb-like pattern of regular h
 - **Built to be buildable**: slots are *joint spacing* (the hexagon side) apart on every rib, with the same *overhang* past the end slots, so one spacing jig cuts all three sets. Back-set and front-set ribs can each be gang-cut as one stack. Middle ribs come in two types (their slots alternate back/front starting on either side), and the template lists which ribs are which, so you cut each type as its own stack.
 - **Settings**: size, measured thickness, joint spacing, whether set A runs horizontally or vertically, overhang, base depth and relief, slot height and clearance, which set runs unbroken across the front, pattern, sheet, and wood for each set.
 - **Template and checks**: the same nested-blank layout as the other rib modes, with the crossing rib named at every slot. Checks cover material above and below the slots, material between slots, triangle openings, overhang limits, saw radius and sheet fit.
+
+### Line experiments: Octagon, Skew grid, Penrose, Free lines, Kagome slider
+
+These five run on one general engine for straight ribs, so they share their rules, settings, template and checks.
+
+- **Joints**: only two ribs ever cross at a point, and every joint is a half-lap with its slot bottom at one *slot height* above the back. Of the two ribs, the one that goes in later is slotted from the back and the other from the front, so the ribs drop in from the front one after another. Ribs can cross at any angle. A straight slot is *thickness × cot(angle / 2)* wide (1 × at 90°, 1.73 × at 60°, 2.41 × at 45°, 3.08 × at 36°), so shallow crossings make wide, weak joints. Glue every joint.
+- **Rib ends**: joints stay one *overhang* inside every edge, and each rib runs one overhang past its end joints. If a rib end would still run into a rib it has no joint with, it is cut back to clear it, and the checks tell you.
+- **Gang-cutting**: the template groups ribs whose slots are a run of a longer rib's slots (same widths, same sides, no extra slots). It lists each stack with where each blank's left end sits along the first one, so you clamp and cut them together. Ribs that don't fit a stack get a slot table (distances from the left end, b = from the back edge, f = from the top edge) on top of their 1:1 outline. The template also gives the assembly order.
+- **Checks**: slot height against the shallowest joint, wood between neighbouring slots (overlapping slots mean three ribs nearly meet), material past the end slots, crossings under 30°, ribs running side by side closer than the ply, saw radius and sheet fit.
+- **Shared settings**: size, measured thickness, overhang, base depth and relief, slot height and clearance, pattern, sheet, kerf, saw radius, a wood for each set, and the backplate.
+
+The modes:
+
+- **Octagon**: four sets (A across, B up, C and D at 45°). A true octagon-and-square tiling can't be made from straight through-ribs, because its edges don't line up across the piece. So there are two layouts.
+  - *Rosette*: a square grid and the same grid turned 45° about a shared centre. The middle is a regular octagon with an 8-fold rosette round it. The grids never line up again, so further out the crossings drift close together. Keep the spacing above about 20 × the thickness (about 240 mm for 12 mm ply). Most ribs get their own slot table.
+  - *Repeating*: the square grid with diagonals every two spacings, offset so only two ribs cross at a time. Each set is cut in one or two stacks.
+- **Skew grid**: two sets at any angle from 30° to 90°, so the cells are diamonds. Each set has its own spacing, which can ramp across the piece (steady, or a bulge in the middle) for a perspective or moiré look. Every rib in a set still has the same gaps between its slots, so each set stacks for gang-cutting.
+- **Penrose**: five sets at 36° steps (Ammann bars). Each set is spaced by the Fibonacci sequence of short and golden-ratio long gaps, so the pattern never repeats and has 5-fold symmetry about the centre. Ribs cross at 72° or 36°, so keep the short gap above about 12 × the thickness. *Find the widest joints* tries phases and offsets and keeps the one with the most wood between slots. Every rib has its own slot table.
+- **Free lines**: one set of ribs from a generator, stacked in list order or the reverse.
+  - *Star polygon {n/k}*: chords between every k-th of n points on a circle, crossing in an X at each point; *Run lines to the edges* continues them to the edges.
+  - *Iris*: lines tangent to a circle. No three ever meet.
+  - *String-art stitching*: lines tangent to a parabola in a corner. Neighbouring lines cross at shallow angles, so only 3 or 4 lines are practical.
+  - *Custom list*: one segment per line, `x1 y1 x2 y2` in mm from the bottom-left corner.
+  
+  Rib ids follow the list (L1, L2, …).
+- **Kagome slider**: the three 60° sets of Tri-grid, slid against each other by a *shift* of their spacing. At 0 all three meet at every joint (Tri-grid, which can't be built with half-laps, and the checks say so). At 0.5 it is Hex. In between you get small and large triangles with hexagons between them. The panel shows the smallest shift that leaves enough wood between slots. It repeats, so each set is gang-cut.
+
+### Piece experiments: Contour layers, Pin-art, Halftone panel, Angled slats
+
+These four aren't rib lattices. Each works out its own workshop process, template and checks, and all of them take the shared patterns (presets, images, 3D models) and the backplate.
+
+- **Contour layers** (topographic stack): a full backboard plus one layer of ply for each ply thickness of relief. Layer k is everywhere the relief is at least (k − ½) plies high, so the stack rounds the relief to whole plies. The template nests every piece on the sheets with its outline and cut-outs in red, a start-hole circle in each cut-out, and the outline of the next layer dashed on it.
+  - *To build*: spray-mount the 1:1 printout on the ply, cut through paper and wood (jigsaw, scroll saw or CNC), keep the paper on, and glue each layer inside the dashed line on the one below.
+  - *Settings*: narrowest part, saw radius, and alternating two woods layer by layer for a striped topo look.
+  - *Checks*: narrow necks and slivers (reported where they are), curves tighter than the saw (small round holes are better drilled), tiny pieces left out, sheet fit.
+- **Pin-art**: square pins glued end-on to a backboard on a square or brick grid, each cut to the nearest of a few lengths.
+  - *To build*: rip strips *plies × thickness* wide, glue *plies* strips face to face into square sticks, and crosscut against a stop block, one setting per letter.
+  - *Template*: a 1:1 placement sheet with a letter in every square, plus the cut list (letter, length, count) and the number of strips and sheets.
+  - *Checks*: pins longer than 8 × their width, lengths too close to tell apart, very large pin counts.
+- **Halftone panel**: a grid of holes (hexagonal or square) whose size follows the pattern (through holes, drilled with the bits you list), or one bit with blind holes whose depth follows the pattern (a few depth-stop settings).
+  - *Size*: hole area follows the pattern, so it reads as a halftone. Bits wider than spacing − *wood between holes* are never used, so neighbouring holes always keep that much wood.
+  - *Template*: a 1:1 drilling sheet with a crosshair, circle and letter at every hole, and the count per bit.
+  - *Checks*: bits too wide, blind holes that would break through (at least 3 mm of floor), very many holes.
+  - Put a dark backplate behind through holes so they read as dots.
+- **Angled slats**: identical full-height slats between a top and a bottom rail. Each slat turns on dowel pivots and is fixed at its own angle.
+  - *Angles*: *Shade* turns brighter parts of the pattern toward a light from the left. *Follow the relief* takes the relief's slope across each slat. One angle per slat means the picture changes only across the piece: the pattern is averaged down each slat.
+  - *Template*: a 1:1 rail strip with every pivot and a line at each slat's angle. Drill both rails from it, spray-mount it on the bottom rail, and turn each slat's foot onto its line.
+  - *Checks*: neighbouring slats that would touch, slats hitting the wall, dowels too thick for the slat ends, faint pictures.
 
 ## Config
 

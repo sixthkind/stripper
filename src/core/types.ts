@@ -276,7 +276,7 @@ export interface PatternConfig {
 }
 
 /** Which kind of piece is being designed. */
-export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex';
+export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex' | 'oct' | 'skew' | 'penrose' | 'lines' | 'kagome' | 'contour' | 'pins' | 'halftone' | 'slats';
 
 /**
  * Egg-crate grid: two sets of profiled ribs standing on edge that cross at 90° and
@@ -332,6 +332,8 @@ export interface GridDesign {
   woodCols: WoodType;
   /** Openings cut out of the grid to make shelves (axis-aligned grids only). */
   shelves: GridShelf[];
+  /** Turns every shelf off (or back on) at once, keeping them for later. */
+  shelvesOn: boolean;
 }
 
 /**
@@ -418,11 +420,234 @@ export interface HexDesign extends LatticeDesign {
   slotHeight: number;
 }
 
+/**
+ * Settings shared by the line experiments (octagon, skew, Penrose, free lines, kagome
+ * slider), which all run on the general straight-rib engine in `experiments/lines.ts`.
+ * Every joint is a half-lap between two ribs at one slot height; the rib further forward
+ * in the stacking order is slotted from the back. Slot width = thickness × cot(angle / 2)
+ * + clearance, so it depends on the crossing angle.
+ */
+export interface LineRibDesign {
+  width: number;
+  height: number;
+  thickness: number;
+  /** How far each rib runs past its end joints; joints stay this far inside every edge, mm. */
+  overhang: number;
+  baseDepth: number;
+  relief: number;
+  /** Height of every slot bottom above the back, mm. */
+  slotHeight: number;
+  /** Added to every slot width so ribs slide together. */
+  clearance: number;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  samples: number;
+  pattern: PatternConfig;
+  /** Wood per rib set, in set order (A, B, …). */
+  woods: WoodType[];
+}
+
+/**
+ * Octagon: four rib sets (A across, B up, C and D at ±45°).
+ * - rosette: a square grid and the same grid turned 45°, sharing a centre cell, so the middle
+ *   is a regular octagon with an 8-fold rosette around it. It never repeats, so most ribs
+ *   need their own slot layout.
+ * - repeat: the square grid with diagonals every 2 spacings, offset so only two ribs cross at
+ *   a time. It repeats, so each set can be gang-cut.
+ */
+export interface OctDesign extends LineRibDesign {
+  layout: 'rosette' | 'repeat';
+  /** Square grid spacing (the octagon's width across flats in the rosette), mm. */
+  spacing: number;
+  /** Set index (0..3) further forward than all others; the next set is the back set. */
+  frontSet: number;
+}
+
+/**
+ * Skew grid: two rib sets at an adjustable angle (rhombus cells). Each set's spacing can ramp
+ * across the piece for a perspective or moiré look; the gaps along every rib of a set are
+ * then the same, so a set still stacks for gang-cutting.
+ */
+export interface SkewDesign extends LineRibDesign {
+  /** Angle between the sets, degrees (90 = square grid). */
+  angle: number;
+  /** Set A runs horizontally or vertically. */
+  orientation: 'horizontal' | 'vertical';
+  /** Distance between neighbouring ribs, measured square to the ribs, mm. */
+  spacingA: number;
+  spacingB: number;
+  /** Spacing ramp across the piece, -0.6..0.6: spacing runs from (1 - ramp) to (1 + ramp) times. */
+  rampA: number;
+  rampB: number;
+  /** 'ramp': spacing grows steadily across; 'bulge': widest in the middle (fisheye). */
+  rampShape: 'ramp' | 'bulge';
+  frontSet: number;
+}
+
+/**
+ * Penrose (Ammann bars): five rib sets at 36° steps, each spaced by a Fibonacci sequence of
+ * long and short gaps (long = golden ratio × short). Five-fold rotational symmetry about the
+ * centre, never repeating. Every rib has its own slot layout.
+ */
+export interface PenroseDesign extends LineRibDesign {
+  /** Short gap, mm (long gap = 1.618 × this). */
+  spacing: number;
+  /** Phase of the Fibonacci sequence, 0..1. */
+  phase: number;
+  /** Shift of every set's lines off the centre, as a fraction of the short gap. */
+  offset: number;
+  /** Turns the whole pattern, degrees. */
+  rotation: number;
+  frontSet: number;
+}
+
+/**
+ * Free lines: any set of straight ribs plus a stacking order. Generators: a star polygon
+ * {n/k}, an iris (lines tangent to a circle), string-art stitching (lines tangent to a
+ * parabola) or a custom list of segments. Every rib has its own slot layout.
+ */
+export interface LinesDesign extends LineRibDesign {
+  kind: 'star' | 'iris' | 'stitch' | 'custom';
+  /** Number of points or lines. */
+  count: number;
+  /** Star polygon step k in {n/k}. */
+  step: number;
+  /** Circle radius for star and iris, mm. */
+  radius: number;
+  rotation: number;
+  /** Star: run the lines on to the edges instead of stopping at the star's points. */
+  extend: boolean;
+  /** Custom segments, one per line: "x1 y1 x2 y2" in mm from the bottom-left corner. */
+  custom: string;
+  /** Stacking order: list order (first line at the back) or the reverse. */
+  order: 'list' | 'reverse';
+}
+
+/**
+ * Kagome slider: the three 60° sets of Tri-grid, shifted against each other by a fraction of
+ * their spacing. 0 = all three meet at every joint (tri-grid, not buildable as half-laps);
+ * 0.5 = hexagons and triangles (the Hex experiment). In between, small and large triangles
+ * with hexagons. Joints repeat, so each set can be gang-cut.
+ */
+export interface KagomeDesign extends LineRibDesign {
+  /** Hexagon side at shift 0.5: the ribs of a set are √3 × this apart, mm. */
+  pitch: number;
+  /** 0..0.5 of the spacing. */
+  shift: number;
+  orientation: 'horizontal' | 'vertical';
+  frontSet: number;
+}
+
+/** The design keys of the line experiments. */
+export type LineModeKey = 'oct' | 'skew' | 'penrose' | 'lines' | 'kagome';
+
+/** Settings shared by the piece experiments (contour layers, pin-art, halftone, slats). */
+export interface PieceDesign {
+  width: number;
+  height: number;
+  /** Measured plywood thickness, mm. */
+  thickness: number;
+  relief: number;
+  sheet: { width: number; height: number };
+  kerf: number;
+  minRadius: number;
+  pattern: PatternConfig;
+}
+
+/**
+ * Contour layers (topographic stack): a full backboard plus one layer of ply per `thickness`
+ * of relief. Layer k is the region where the relief is at least (k − ½) × thickness, cut
+ * along its contour, and glued onto the layer below inside the outline printed on it.
+ */
+export interface ContourDesign extends PieceDesign {
+  /** Narrowest part a piece may have (necks, islands), mm: about a jigsaw blade's turning room. */
+  minFeature: number;
+  /** Alternate the two woods layer by layer (a striped topo look). */
+  alternate: boolean;
+  woodA: WoodType;
+  woodB: WoodType;
+}
+
+/**
+ * Pin-art: square sticks crosscut to a few set lengths and glued end-on to a backboard on a
+ * grid. A stick is `plies` strips of ply, each `plies` × thickness wide, glued face to face.
+ */
+export interface PinsDesign extends PieceDesign {
+  plies: number;
+  /** Air between neighbouring pins, mm. */
+  gap: number;
+  layout: 'square' | 'brick';
+  /** Shortest pin, mm. */
+  baseDepth: number;
+  /** Number of different lengths (stop-block settings). */
+  levels: number;
+  wood: WoodType;
+  boardWood: WoodType;
+}
+
+/**
+ * Halftone drill panel: a grid of holes whose size (or depth) follows the pattern, drilled
+ * with a few Forstner bits. Mount it over the backplate so the holes read dark.
+ */
+export interface HalftoneDesign extends PieceDesign {
+  /** Centre to centre distance between neighbouring holes, mm. */
+  pitch: number;
+  layout: 'square' | 'hex';
+  mode: 'size' | 'depth';
+  /** Bit diameters you have, mm (size mode). */
+  bits: number[];
+  /** The one bit for depth mode, mm. */
+  depthBit: number;
+  /** Depth-stop settings between 0 and the deepest hole (depth mode). */
+  depthSteps: number;
+  /** Deepest hole (depth mode), mm. */
+  maxDepth: number;
+  /** Least wood between neighbouring holes, mm. */
+  minWeb: number;
+  /** No hole closer than this to the edge, mm. */
+  margin: number;
+  wood: WoodType;
+}
+
+/**
+ * Angled slats: identical full-height slats between a top and a bottom rail, each turning on
+ * dowel pivots and fixed at its own angle. One angle per slat, so the pattern changes only
+ * across the piece: the pattern is averaged down each slat's column.
+ */
+export interface SlatsDesign extends PieceDesign {
+  slatWidth: number;
+  /** Pivot to pivot, mm. */
+  pitch: number;
+  /** 'relief': slats follow the slope of the relief; 'shade': brighter pattern = slat turned to face the light. */
+  mapping: 'relief' | 'shade';
+  /** Steepest slat angle either way, degrees (0 = slat flat to the wall). */
+  maxAngle: number;
+  /** Shade mapping: the light comes from the left, this far round from straight on, degrees. */
+  light: number;
+  /** Rails stand out from the wall this far, mm. */
+  railDepth: number;
+  dowel: number;
+  wood: WoodType;
+}
+
+/** The design keys of the piece experiments. */
+export type PieceModeKey = 'contour' | 'pins' | 'halftone' | 'slats';
+
 export interface Design {
   mode: DesignMode;
   grid: GridDesign;
   tri: TriDesign;
   hex: HexDesign;
+  oct: OctDesign;
+  skew: SkewDesign;
+  penrose: PenroseDesign;
+  lines: LinesDesign;
+  kagome: KagomeDesign;
+  contour: ContourDesign;
+  pins: PinsDesign;
+  halftone: HalftoneDesign;
+  slats: SlatsDesign;
   units: Units;
   dimMode: DimMode;
   /** Plywood sheet (used in 'sheet' mode for width/length; thickness always). */

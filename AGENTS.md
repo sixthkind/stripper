@@ -4,12 +4,14 @@ Orientation for coding agents working on this repo. `README.md` is for end users
 
 ## What this is
 
-A browser-only design tool for plywood relief wall art. There are four modes (`design.mode`). **Strips** and **Grid** are the main designs, switched with the segmented control in the top bar. **Tri-grid** and **Hex** are **experiments**: fully working, but kept in `src/experiments/` and listed under the top bar's "Experiments" menu, so there is room to try new patterns without touching the real designs.
+A browser-only design tool for plywood relief wall art. There are thirteen modes (`design.mode`). **Strips** and **Grid** are the main designs, switched with the segmented control in the top bar. **Tri-grid**, **Hex**, the five line experiments (**Octagon**, **Skew grid**, **Penrose**, **Free lines**, **Kagome slider**) and the four piece experiments (**Contour layers**, **Pin-art**, **Halftone panel**, **Angled slats**) are **experiments**: fully working, but kept in `src/experiments/` and listed under the top bar's "Experiments" menu, so there is room to try new patterns without touching the real designs.
 
 - **Strips** (the original): cut a sheet into strips along a series of curves, rotate every strip 90° and glue them face to face. The cut edges become the relief.
 - **Grid** (egg-crate): two sets of ribs standing on edge, crossing at 90° and joined with half-laps. Each rib has a straight back and a front edge that follows the relief.
 - **Tri-grid** (triaxial egg-crate): three rib sets (A, B, C) at 60° on a triangular lattice, so all three cross at every joint. The depth at each joint is split into back, middle and front bands.
 - **Hex** (trihexagonal): the same three 60° rib sets, shifted so only two cross at each joint, leaving regular hexagons with small triangles. Joints are plain half-laps at one slot height.
+- **Line experiments** (Octagon, Skew grid, Penrose, Free lines, Kagome slider): any straight ribs at any angles, crossing two at a time with half-laps at one slot height, on the general line engine (`lines.ts`).
+- **Piece experiments** (Contour layers, Pin-art, Halftone panel, Angled slats): not rib lattices; each has its own plan, checks, template and 3D (see below).
 
 The app shows a 3D model, a room preview at real scale, and cutting templates (on screen, SVG, tiled PDF). There is no backend. It deploys to GitHub Pages at `https://sixthkind.github.io/stripper/` on every push to `main` (`.github/workflows/deploy.yml`). The `/stripper/` base path is set in `vite.config.ts`.
 
@@ -18,8 +20,8 @@ The app shows a 3D model, a room preview at real scale, and cutting templates (o
 `src/experiments/` is a sandbox. Keep it from leaking into the main designs.
 
 - **Don't import from `src/experiments/` in main-design code.** The only allowed links are the `EXPERIMENTS` registry used by `ui/App.tsx` and `ui/FileMenu.tsx`.
-- **Experiment work stays in that folder.** The exceptions are the settings that must live in `core/` so saved projects keep loading: `TriDesign`/`HexDesign` in `core/types.ts`, `defaultTri`/`defaultHex` in `core/defaults.ts`, the `parseDesign` merge in `export/project.ts` and the `updateTri*`/`updateHex*` actions in `state/store.ts`. Those belong to the experiments even though they sit in `core/`.
-- **Don't copy patterns from the experiments into Strips or Grid** unless asked. `lattice.ts` and `latticeValidate.ts` are used only by the experiments.
+- **Experiment work stays in that folder.** The exceptions are the settings that must live in `core/` so saved projects keep loading: `TriDesign`/`HexDesign` and `LineRibDesign` with its five sub-types (`OctDesign`, `SkewDesign`, `PenroseDesign`, `LinesDesign`, `KagomeDesign`, keyed by `LineModeKey`) and `PieceDesign` with its four (`ContourDesign`, `PinsDesign`, `HalftoneDesign`, `SlatsDesign`, keyed by `PieceModeKey`) in `core/types.ts`, `defaultTri`/`defaultHex`/`defaultOct`/`defaultContour`/… in `core/defaults.ts`, the `parseDesign` merges (`mergeLineMode`, `mergePiece`) in `export/project.ts`, the `SAVE_NAMES` entries in `ui/FileMenu.tsx`, and the `updateTri*`/`updateHex*`/`updateLineMode*`/`updatePiece*` actions in `state/store.ts`. Those belong to the experiments even though they sit in `core/`.
+- **Don't copy patterns from the experiments into Strips or Grid** unless asked. `lattice.ts`, `latticeValidate.ts` and `lines*.ts` are used only by the experiments.
 - **Changing shared helpers** (`packBlanks` in `core/grid.ts`, `sheetTemplate` in `export/gridTemplate.ts`, `RibAppShell`, `extrudeOutline`) can break the experiments. `npm test` covers them, so run it.
 - Unless the task is about an experiment, ignore the folder.
 
@@ -55,7 +57,7 @@ src/
   export/       template primitives, plus their SVG, PDF and project-file renderers
   state/        zustand store (store.ts)
   ui/           React components, three.js scenes, panels
-  experiments/  Tri-grid and Hex: core, template, panels and apps in one folder, loaded on demand
+  experiments/  Tri-grid, Hex and the line experiments: core, template, panels and apps in one folder, loaded on demand
 demo/        demo.json (loaded by the Demo menu item), README screenshots
 ```
 
@@ -108,6 +110,34 @@ HexDesign (design.hex)  → buildHexPlan (hex.ts)  → nestHex  → validateHex 
 (all in src/experiments; the design types and defaults stay in core/types.ts and core/defaults.ts)
 ```
 
+### Line experiments (`src/experiments/lines.ts`)
+
+Octagon, Skew grid, Penrose, Free lines and Kagome slider share one engine for arbitrary straight ribs. A mode only generates `LineDef`s (`set`, `rank`, a point `p`, a unit `dir`, optional joint limits `lo`/`hi` along it) in `oct.ts`, `skew.ts`, `penrose.ts`, `free.ts`, `kagome.ts`; `buildLines` does the rest:
+- joint zone per line = the piece inset by `overhang`, within `lo..hi`; every crossing of two lines inside both zones is a joint
+- lines with fewer than two joints are dropped (repeated until stable); ribs run `overhang` past their end joints
+- a rib end that still runs into a rib it has no joint with is cut back to clear it (`trimmedBy`); near-parallel ribs closer than the thickness are reported in `clashes`
+- slot width per joint = `slotWidthAt(t, angle, clearance)` = t·cot(θ/2) + clearance; the rib further forward in the stacking order (rank, then set, then rib number) is slotted from the back, the other from the front, at one `slotHeight`
+- `order`/`step`: the assembly order. `stackGroups` finds gang-cut stacks (ribs whose slots are a run of a longer rib's, at a `shift`); `nestLines` packs one blank height per set
+
+```
+XxxDesign (design.oct | skew | penrose | lines | kagome) → buildXxxPlan → nestLines → validateLines (linesValidate.ts)
+```
+
+### Piece experiments (`src/experiments`)
+
+```
+ContourDesign  → buildContourPlan (contour.ts)   → nestContour → validateContour → buildContourTemplate → ContourArtwork3D
+PinsDesign     → buildPinsPlan (pins.ts)                       → validatePins    → buildPinsTemplate    → PinsArtwork3D
+HalftoneDesign → buildHalftonePlan (halftone.ts)               → validateHalftone→ buildHalftoneTemplate→ HalftoneArtwork3D
+SlatsDesign    → buildSlatsPlan (slats.ts)                     → validateSlats   → buildSlatsTemplate   → SlatsArtwork3D
+```
+
+- All read the pattern through `gridField`. Each `XxxApp.tsx` builds its own `TabbedPanel` (same tab order) and uses `RibAppShell`.
+- Contour layers traces levels with `isoContours` (`core/patterns/logo.ts`, the marching squares `logoContours` also uses) on a grid padded below every level, so loops close along the board edge. Outer loops vs cut-outs come from nesting depth. Narrow parts come from a chamfer distance transform (an opening by minFeature/2). Each piece carries `next`: the outlines and cut-outs of the layer-above pieces that sit on it, printed dashed so the stack glues up by eye. `woodPoint`/`isWood` give a point safely inside a piece. Pieces nest by bounding box in 50 mm height bands with `packBlanks`.
+- `pieceTemplate.ts` (`boardDrawing`, `circlePts`, `crosshair`) draws a single 1:1 board with notes and a scale bar (pin placement, halftone drilling, slat rail).
+
+`LineModeApp.tsx` wires plan → nest → checks → template (`linesTemplate.ts`) → 3D (`LineArtwork3D.tsx`) → panel (`LinesPanel.tsx`, tabs shared; each `XxxApp.tsx` passes its layout and order fields). `cyclicRank` gives the Tri-grid-style stacking (front set last, the next set first). `linesTestUtil.ts` has `expectBuildable` (half-laps match, assembly order, nothing touches without a joint): use it for any new line mode.
+
 `nestLattice` and `validateLattice` (`latticeValidate.ts`, spacing / ends / saw radius / sheet fit) are shared; each mode adds only its joint checks. `notchedOutline` builds a rib outline with notches from the back and/or front and is general enough for new rib modes.
 
 ### Export (`src/export`)
@@ -148,7 +178,7 @@ So the three outputs always match. Drawing builders:
   - `PresetFields.tsx`: shared preset controls, `PRESET_PARAMS` and `PARAM_META`
   - `fields.tsx`: basic inputs
   - `Section.tsx`: `TabbedPanel` (the panel's `<aside>`: one tab per `Section` child, the active tab remembered in localStorage under `stripart.tab`), `Section` (one tab), `Sub` (collapsed "advanced" group) and `Group` (indents options under the checkbox that enables them)
-  - Every panel has the same tabs in the same order: Size (with a Cutting heading for sheet stock, kerf, radius and clearances), Pattern, Shape, Finish, Mounts. Put new fields in one of them, and keep `Section`s as direct children of `TabbedPanel`.
+  - Every panel has the same tabs in the same order: Size (with a Cutting heading for sheet stock, kerf, radius and clearances), Shape, Pattern, Finish, Mounts. Put new fields in one of them, and keep `Section`s as direct children of `TabbedPanel`.
 - `Checks.tsx`: `ChecksBadge`, the top-bar status badge that opens the issues list (`ChecksList`). Checks are not in the side panel; each app passes its `okText`.
 - `FileMenu.tsx` exports `FileMenu` (Save, Open, Demo, Reset) `ModeSwitch` (Strips / Grid, plus the Experiments menu built from `EXPERIMENTS`) and `UnitsSwitch` (mm / in). `PdfPreview.tsx` is the PDF preview dialog.
 
@@ -172,7 +202,7 @@ So the three outputs always match. Drawing builders:
   - Rib lengths vary. Slots are at the same offsets from the piece's centre line (`slot.at - rib.centre`) on every rib of a set, so a set is gang-cut with its blanks stacked on the centre ticks.
   - Ribs are clipped to the rectangle inset by 0.35 × thickness (square ends). Ribs held by fewer than two joints are dropped, so fewer ribs than requested may remain (an info issue says so).
   - Rows are the rising ribs (ids `A1..`) and cols the falling ribs (`B1..`); axis-aligned grids keep `H`/`V`.
-- **Shelves (`GridDesign.shelves`).** Rectangles of cells opened up in an axis-aligned grid (`resolveShelves` → `plan.openings`; ignored when turned 45°).
+- **Shelves (`GridDesign.shelves`).** Rectangles of cells opened up in an axis-aligned grid (`resolveShelves` → `plan.openings`; ignored when turned 45° or when `shelvesOn` is false, which keeps the list but leaves every shelf out of the plan and the checks).
   - A `GridRib` can be a *piece* of a rib line: `id` gets a letter (`H4a`), `line` is the whole line's id, `offset` is where the piece starts on it, and `index` is the line index. Count lines with `plan.xs`/`plan.ys`, not `rows.length`/`cols.length` (paint gradients do).
   - `cutOpenings` cuts pieces flush with the wall rib's outer face, so the last slot runs off the end (`slot.atEnd`, a half-lap tongue); it keeps only joints both ribs still have. Slots stay at whole-rib positions, and `nestGrid` keeps a line's pieces on one full-length blank so the set is still gang-cut.
   - Flat shelves change the depth field (`flattenAround`), not single ribs, so both ribs at every joint stay the same depth.
@@ -183,6 +213,7 @@ So the three outputs always match. Drawing builders:
   - Hex: lattice points with p and q both even are hexagon centres and carry no rib. Set A has ribs where q is odd, B where p is odd, C where p + q is odd, so exactly two ribs cross at every joint. The more forward layer is slotted from the back (0..slotHeight), the other from the front. The middle set therefore alternates, and its ribs come in two types (`middleTypes`).
   - Joints are lattice points at least `overhang` from every edge. A rib must never reach a lattice point it isn't slotted for (a test checks this).
   - The lattice is centred on a triangle's centroid, so no rib runs through the middle of a centred pattern.
+- **Line experiment invariants.** Only two ribs meet at a joint (three near one point shows up as overlapping slots, an error). Every rib end clears every rib it has no joint with (`expectBuildable` checks footprints). Generators centre a cell, not a rib, on the piece where the pattern allows, so no rib runs through the middle of a centred pattern.
 - **Core stays pure.** Geometry goes in `src/core` with tests. UI files only call it.
 - **Template text** goes through jsPDF Helvetica, which only covers Latin-1. Use ASCII labels (not `⇅`, `→` and so on) in anything that ends up in a PDF.
 - Keep comments short and focused on why. Match the existing code style.
@@ -223,10 +254,18 @@ So the three outputs always match. Drawing builders:
 
 ## Current state and open items
 
-- **Experiments** (Tri-grid, Hex) stay separate on purpose while new patterns are tried. Pattern ideas and notes are in `src/experiments/IDEAS.md`.
+- **Experiments** (Tri-grid, Hex, Octagon, Skew grid, Penrose, Free lines, Kagome slider) stay separate on purpose while new patterns are tried. Pattern ideas and notes are in `src/experiments/IDEAS.md`.
 - **Tri-grid and Hex gaps:**
   - Slots are straight cuts, so each joint has visible triangular gaps. Bevelled slot walls would be tighter but much harder to cut.
   - Rib ends are square, not mitred to the piece edge.
+- **Piece experiment gaps:**
+  - Contour layers nest pieces by bounding box: rings waste their middle (the notes say to cut small pieces from it). Layers are located by the printed outline, not dowels: dowels would need blind holes in both faces, which a front-view template can't place.
+  - Angled slats: one angle per slat, so the picture only changes across the piece.
+  - Pin-art: the pins in the 3D view don't highlight on hover.
+- **Line experiment gaps:**
+  - Octagon cannot be a true 4.8.8 tiling (its edges don't continue as straight through-ribs). The rosette is the closest buildable layout, and it is quasi-periodic, so most ribs have their own slot table.
+  - Penrose and free lines give most ribs their own slot table: practical by tracing the 1:1 template, easier by laser or CNC.
+  - No stacking-order editor beyond front set / list order.
 - **Grid gaps:**
   - no closed outer frame (the outer ribs stop half a cell past the last crossing; turned grids end in square-cut ribs, so the edge is stepped, not a straight frame)
   - no dog-bone corners for CNC

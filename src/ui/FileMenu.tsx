@@ -8,14 +8,29 @@ import type { DesignMode } from '../core/types';
 import { EXPERIMENTS } from '../experiments';
 import demoProject from '../../demo/demo.json';
 
+const SAVE_NAMES: Record<DesignMode, string> = {
+  strips: 'strip-art.json',
+  grid: 'grid-art.json',
+  tri: 'tri-grid-art.json',
+  hex: 'hex-art.json',
+  oct: 'octagon-art.json',
+  skew: 'skew-grid-art.json',
+  penrose: 'penrose-art.json',
+  lines: 'line-art.json',
+  kagome: 'kagome-art.json',
+  contour: 'contour-art.json',
+  pins: 'pin-art.json',
+  halftone: 'halftone-art.json',
+  slats: 'slat-art.json',
+};
+
 /** File menu (save / open / demo / reset), shared by all design modes. */
 export function FileMenu() {
   const design = useStore((s) => s.design);
   const setDesign = useStore((s) => s.setDesign);
   const reset = useStore((s) => s.reset);
   const fileRef = useRef<HTMLInputElement>(null);
-  const saveProject = () =>
-    downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), { strips: 'strip-art.json', grid: 'grid-art.json', tri: 'tri-grid-art.json', hex: 'hex-art.json' }[design.mode]);
+  const saveProject = () => downloadBlob(new Blob([serializeDesign(design)], { type: 'application/json' }), SAVE_NAMES[design.mode]);
   const loadDemo = () => {
     if (!confirm('Load the demo project? This will replace your current design.')) return;
     setDesign(parseDesign(JSON.stringify(demoProject)));

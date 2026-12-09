@@ -1,5 +1,5 @@
 import { defaultDesign, defaultShelf } from '../core/defaults';
-import type { Design, PatternConfig } from '../core/types';
+import type { Design, LineRibDesign, PatternConfig, PieceDesign } from '../core/types';
 import { migratePaint } from '../core/paint';
 
 const VERSION = 1;
@@ -59,8 +59,34 @@ export function parseDesign(text: string): Design {
       sheet: { ...base.hex.sheet, ...(src.hex?.sheet ?? {}) },
       pattern: mergePattern(base.hex.pattern, src.hex?.pattern),
     },
+    oct: mergeLineMode(base.oct, src.oct),
+    skew: mergeLineMode(base.skew, src.skew),
+    penrose: mergeLineMode(base.penrose, src.penrose),
+    lines: mergeLineMode(base.lines, src.lines),
+    kagome: mergeLineMode(base.kagome, src.kagome),
+    contour: mergePiece(base.contour, src.contour),
+    pins: mergePiece(base.pins, src.pins),
+    halftone: mergePiece(base.halftone, src.halftone),
+    slats: mergePiece(base.slats, src.slats),
     pattern: mergePattern(base.pattern, src.pattern),
   };
+}
+
+/** Fill a saved piece experiment from defaults; arrays (e.g. drill bits) are kept whole when valid. */
+function mergePiece<T extends PieceDesign>(base: T, src: Partial<T> | undefined): T {
+  const s = (src ?? {}) as Partial<T>;
+  const out = { ...base, ...s, sheet: { ...base.sheet, ...(s.sheet ?? {}) }, pattern: mergePattern(base.pattern, s.pattern) };
+  for (const k of Object.keys(base) as (keyof T)[]) {
+    if (Array.isArray(base[k]) && !(Array.isArray(out[k]) && (out[k] as unknown[]).every((v) => typeof v === 'number'))) out[k] = base[k];
+  }
+  return out;
+}
+
+/** Fill a saved line experiment from defaults; `woods` keeps one entry per set. */
+function mergeLineMode<T extends LineRibDesign>(base: T, src: Partial<T> | undefined): T {
+  const s = (src ?? {}) as Partial<T>;
+  const woods = Array.isArray(s.woods) ? base.woods.map((w, i) => s.woods![i] ?? w) : base.woods;
+  return { ...base, ...s, sheet: { ...base.sheet, ...(s.sheet ?? {}) }, pattern: mergePattern(base.pattern, s.pattern), woods };
 }
 
 /**
