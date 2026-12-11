@@ -1,5 +1,6 @@
 import type { CutPlan, Design } from '../core/types';
 import { piecePoly } from '../core/pieceNest';
+import { flatRailYs, flatRails } from '../core/flatRails';
 import { formatRanges, paintAt, paintSchedule, sideColours, TARGET_LABEL } from '../core/paint';
 
 /**
@@ -107,6 +108,18 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     prims.push({ k: 'poly', cls: 'reg', pts: [[0, y], [r2(W), y]] });
     prims.push({ k: 'text', cls: 'note', x: -3, y: y + 1.5, size: 5, text: name, anchor: 'end' });
   }
+  // Flat rails: the edges of each rail, where the pattern is flat, to mark across the strip backs.
+  const railLines = !nest && flatRails(d) && !strips.some((s) => s.spans);
+  if (railLines) {
+    const w = d.mounting.rails.width;
+    for (const c of flatRailYs(d, L)) {
+      for (const e of [c - w / 2, c + w / 2]) {
+        const y = Y(e);
+        prims.push({ k: 'poly', cls: 'reg', pts: [[0, y], [r2(W), y]] });
+        prims.push({ k: 'text', cls: 'note', x: -3, y: y + 1.5, size: 4, text: 'R', anchor: 'end' });
+      }
+    }
+  }
 
   // Cut lines (skip factory edges, which are the sheet outline).
   (nest ? [] : cuts).forEach((c) => {
@@ -204,7 +217,7 @@ export function buildTemplate(d: Design, plan: CutPlan, opts: TemplateOptions): 
     y: base + 7,
     size: 4,
     text: (opts.plate ? `Backplate: cut ${f(opts.plate.w)} × ${f(opts.plate.h)} × ${f(opts.plate.t)} (${opts.plate.surface}). ` : '') +
-      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (${d.mounting.spacers || d.mounting.rails.enabled ? 'spacer bars / rails: see the Parts sheet' : 'spacers'}). ` : '') + (nest ? 'Only the pieces that make up the shape are drawn, packed to save wood: cut each along its red outline (the number is its strip, the small figure its length in mm). ' : '') + (d.alignment !== 'sheet' && !nest ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + (cutTo ? 'Crosscut every blank at the short cut lines; the number is the piece length in mm, anything else is waste. ' : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
+      (layout.gap > 0 ? `Space strips ${f(layout.gap)} apart (${d.mounting.spacers || d.mounting.rails.enabled ? 'spacer bars / rails: see the Parts sheet' : 'spacers'}). ` : '') + (nest ? 'Only the pieces that make up the shape are drawn, packed to save wood: cut each along its red outline (the number is its strip, the small figure its length in mm). ' : '') + (d.alignment !== 'sheet' && !nest ? `Each strip is cut on its own: the ${d.alignment === 'center' ? 'centre of each strip' : d.alignment === 'back' ? 'back edge' : 'front edge'} is straight and the rest is waste. ` : '') + (cutTo ? 'Crosscut every blank at the short cut lines; the number is the piece length in mm, anything else is waste. ' : '') + (railLines ? `Lines R: the flat rail edges; the relief is flat between each pair${plan.railOffset ? ` and set back ${f(plan.railOffset)} so the rails sit flush with the deepest point of the back` : ''}, so mark them across the strip backs for gluing the rails. ` : '') + 'Red = cut line. Chevron < points to the edge that faces FRONT. Rotate each strip the same way and glue in number order. Lines A/B: draw across the sheet before cutting to line strips up.',
     anchor: 'start',
   });
   // 100 mm scale bar.

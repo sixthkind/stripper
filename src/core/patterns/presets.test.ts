@@ -68,3 +68,43 @@ describe('pattern presets', () => {
     });
   }
 });
+
+describe('side taper strength', () => {
+  it('scales the taper from none to full', async () => {
+    const { presetDisplacement, DEFAULT_PRESET_PARAMS } = await import('./presets');
+    const ctx = { n: 20, aspect: 1 };
+    const pt = { s: 1, u: 0.1 };
+    const at = (patch: object) => presetDisplacement('ripple', { ...DEFAULT_PRESET_PARAMS, ...patch }, pt, 0.3, ctx);
+    const raw = at({ taper: false });
+    expect(at({ taper: true, taperStrength: 0 })).toBeCloseTo(raw);
+    expect(at({ taper: true, taperStrength: 1 })).toBeCloseTo(raw * Math.sin(Math.PI * 0.1));
+    const half = at({ taper: true, taperStrength: 0.5 });
+    expect(half).toBeCloseTo(raw * (0.5 + 0.5 * Math.sin(Math.PI * 0.1)));
+  });
+
+  it('starts the taper a set fraction in from each side', async () => {
+    const { presetDisplacement, DEFAULT_PRESET_PARAMS } = await import('./presets');
+    const ctx = { n: 20, aspect: 1 };
+    const at = (u: number, patch: object) => presetDisplacement('ripple', { ...DEFAULT_PRESET_PARAMS, ...patch }, { s: 1, u }, 0.3, ctx);
+    const narrow = { taper: true, taperStart: 0.2 };
+    // Untouched inside the start, tapered towards the side, symmetric on both sides.
+    expect(at(0.3, narrow)).toBeCloseTo(at(0.3, { taper: false }));
+    expect(at(0.1, narrow)).toBeCloseTo(at(0.1, { taper: false }) * Math.sin(Math.PI / 4));
+    expect(at(0.9, narrow)).toBeCloseTo(at(0.9, { taper: false }) * Math.sin(Math.PI / 4));
+    expect(at(0, narrow)).toBeCloseTo(0);
+  });
+
+  it('tapers strips over the whole piece even when gaps spread them past the pattern width', () => {
+    const base = defaultDesign();
+    const d = { ...base, gap: 15, pattern: { ...base.pattern, preset: 'wave' as const, params: { ...base.pattern.params, taper: true, taperStart: 0.1 } } };
+    const plan = buildCutPlan(d);
+    const n = plan.cuts.length - 1;
+    const swing = (c: { x: number[] }) => Math.max(...c.x) - Math.min(...c.x);
+    // A cut 20% in from the side is past the taper and keeps its full swing; only the outer cuts are flat.
+    const ref = buildCutPlan({ ...d, pattern: { ...d.pattern, params: { ...d.pattern.params, taper: false } } });
+    const k = Math.round(n * 0.2);
+    expect(swing(plan.cuts[k])).toBeCloseTo(swing(ref.cuts[k]), 3);
+    expect(swing(plan.cuts[0])).toBeLessThan(0.01);
+    expect(swing(plan.cuts[n])).toBeLessThan(0.01);
+  });
+});

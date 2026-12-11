@@ -78,15 +78,27 @@ export interface Backplate {
  * laminated `layers` plies high; that back band must stay below the shallowest relief.
  */
 export type SupportStock = 'sheet' | 'board' | 'plank';
+export type RailStyle = 'comb' | 'flat';
 
 export interface Mounting {
   /** Plies (sheet thicknesses) in the back band: bars and rails are laminated this high. */
   layers: number;
   /** A full-length bar in every gap, glued into a back lamination. */
   spacers: boolean;
-  /** Comb rails past the top and bottom ends, slotted to hold every strip end. */
+  /**
+   * Rails across the top and bottom. 'comb': past the strip ends, slotted to hold every end.
+   * 'flat': plain flat bars glued across the strip backs `inset` in from each end; the cut
+   * pattern is flattened over them so every back touches the rail on one plane.
+   */
   rails: {
     enabled: boolean;
+    style: RailStyle;
+    /** Flat rails: distance from each strip end to the rail's centre line, mm. */
+    inset: number;
+    /** Flat rails: thickness from the back band's plies (strip sheet), or `thickness` from other stock. */
+    thicknessBy: 'plies' | 'custom';
+    /** Flat rails with custom thickness: the rail stock's thickness, mm. */
+    thickness: number;
     /** Rail width along the strips, mm. */
     width: number;
     /** How far the strip ends sit into the rail, mm. */
@@ -144,6 +156,10 @@ export interface PresetParams {
   count: number;
   /** Taper the displacement towards the outer strips (sin envelope). */
   taper: boolean;
+  /** How strongly the taper applies: 0 = none, 1 = fades fully to flat at the sides. */
+  taperStrength: number;
+  /** Where the taper begins, as a fraction of the width in from each side: 0.5 = from the centre. */
+  taperStart: number;
 }
 
 export interface KeyPoint {
@@ -764,4 +780,6 @@ export interface CutPlan {
   strips: Strip[];
   /** Nominal front position of each strip (used by 'sheet' alignment). */
   nominalFront: number[];
+  /** Flat rails: how far the strips are bent back over the rails so the rails sit flush with the rearmost back, mm. */
+  railOffset?: number;
 }

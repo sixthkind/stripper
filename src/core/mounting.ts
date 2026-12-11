@@ -2,6 +2,7 @@ import type { Assembly } from './assembly';
 import type { Design, SupportStock } from './types';
 import { packBlanks, type BlankPlacement } from './grid';
 import type { Issue } from './validate';
+import { customRails, flatRailYs, flatRails, railThickness } from './flatRails';
 
 export interface PartBox {
   x0: number;
@@ -12,9 +13,22 @@ export interface PartBox {
   z1: number;
 }
 
-/** A rail: its box plus the x range of every strip slot (the slots run through the full z depth). */
+/** A rail: its box plus the x range of every strip slot (the slots run through the full z depth; none on flat rails). */
 export interface RailBox extends PartBox {
   slots: [number, number][];
+}
+
+/**
+ * Where a flat rail meets the strip backs: `plane` is the rail's glue face (the rearmost strip
+ * back over the rail), `spread` how far the strip backs over it differ (0 = all flat on one
+ * plane) and `behind` how far any strip back reaches behind that face elsewhere.
+ */
+export interface FlatRailFit {
+  y0: number;
+  y1: number;
+  plane: number;
+  spread: number;
+  behind: number;
 }
 
 /** One groove in a support, in support-local coordinates (s from the support's left end, z up from its back edge). */
@@ -230,9 +244,11 @@ export function spacerBoxes(asm: Assembly, d: Design): PartBox[] {
   const z0 = plane(asm);
   const t = supportStock(d).thickness;
   const c = d.mounting.supports.clearance;
-  const blocked = supportYs(asm, d)
-    .map((y) => [y - t / 2 - c, y + t / 2 + c] as [number, number])
-    .sort((p, q) => p[0] - q[0]);
+  const blocked = [
+    ...supportYs(asm, d).map((y) => [y - t / 2 - c, y + t / 2 + c] as [number, number]),
+    // Flat rails cross the gaps behind the strips; the bars stop short of them.
+    ...flatRailFit(asm, d).map((f) => [f.y0 - c, f.y1 + c] as [number, number]),
+  ].sort((p, q) => p[0] - q[0]);
   const spans: [number, number][] = [];
   let y = asm.bounds.min[1];
   for (const [a, b] of blocked) {
@@ -253,10 +269,41 @@ export function spacerBoxes(asm: Assembly, d: Design): PartBox[] {
   return out;
 }
 
-/** Top and bottom rails: they sit past the strip ends and overlap them by the slot depth. */
+/** Flat rails: how each one sits against the strip backs (see FlatRailFit). */
+export function flatRailFit(asm: Assembly, d: Design): FlatRailFit[] {
+  if (!flatRails(d) || !asm.strips.length || hasSpans(asm)) return [];
+  const w = d.mounting.rails.width;
+  const lo = asm.bounds.min[1];
+  const hi = asm.bounds.max[1];
+  const rear = Math.min(...asm.strips.flatMap((s) => s.zBack));
+  return flatRailYs(d, hi - lo).map((c) => {
+    const y0 = lo + c - w / 2;
+    const y1 = lo + c + w / 2;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const s of asm.strips) {
+      // Lowest and highest back over the rail: the rail touches the lowest, glue fills the rest.
+      const bs = s.yBack.map((y, j) => (y >= y0 && y <= y1 ? s.zBack[j] : NaN)).filter((z) => !isNaN(z));
+      bs.push(minOver(s.yBack, s.zBack, y0, y0), minOver(s.yBack, s.zBack, y1, y1));
+      min = Math.min(min, ...bs);
+      max = Math.max(max, ...bs);
+    }
+    return { y0, y1, plane: min, spread: max - min, behind: Math.max(0, min - rear) };
+  });
+}
+
+/**
+ * Comb rails sit past the strip ends and overlap them by the slot depth. Flat rails are plain
+ * bars across the strip backs, `railThickness` thick, glued on behind the flattened bands.
+ */
 export function railBoxes(asm: Assembly, d: Design): RailBox[] {
   const r = d.mounting.rails;
   if (!r.enabled || !asm.strips.length || hasSpans(asm)) return [];
+  if (r.style === 'flat') {
+    const x0 = asm.strips[0].x0 - r.overhang;
+    const x1 = asm.strips[asm.strips.length - 1].x1 + r.overhang;
+    return flatRailFit(asm, d).map((f) => ({ x0, x1, y0: f.y0, y1: f.y1, z0: f.plane - railThickness(d), z1: f.plane, slots: [] }));
+  }
   const z0 = plane(asm);
   const z1 = z0 + bandHeight(d);
   const x0 = asm.strips[0].x0 - r.overhang;
@@ -280,6 +327,7 @@ export function mountingBounds(asm: Assembly, d: Design): Assembly['bounds'] {
     max[0] = Math.max(max[0], r.x1);
     min[1] = Math.min(min[1], r.y0);
     max[1] = Math.max(max[1], r.y1);
+    min[2] = Math.min(min[2], r.z0);
   }
   for (const s of buildSupports(asm, d)) {
     min[0] = Math.min(min[0], s.x0);
@@ -332,6 +380,8 @@ export interface MountingParts {
   barWidth: number | null;
   barLengths: { length: number; count: number }[];
   railSize: [number, number] | null;
+  /** Custom-thickness flat rails: their stock thickness (they are not nested on the strip sheet); null otherwise. */
+  railStock: number | null;
   /** Length and blank height of each support. */
   supportSizes: [number, number][];
   /** Pieces nested on the strips' sheet (bars, rails, and supports when they share it). */
@@ -372,13 +422,16 @@ export function buildMountingParts(d: Design, asm: Assembly): MountingParts {
   const barLengths = [...lengthCounts].map(([length, count]) => ({ length, count })).sort((p, q) => q.length - p.length);
 
   const rails = railBoxes(asm, d);
+  const railPlies = customRails(d) ? 1 : layers;
   let railSize: [number, number] | null = null;
   if (rails.length) {
     const r = d.mounting.rails;
     const length = rails[0].x1 - rails[0].x0;
     railSize = [length, r.width];
-    const outline = railOutline(length, r.width, r.slotDepth, rails[0].slots, -rails[0].x0);
-    for (let n = 0; n < rails.length * layers; n++) {
+    const outline: [number, number][] =
+      r.style === 'flat' ? [[0, 0], [length, 0], [length, r.width], [0, r.width]] : railOutline(length, r.width, r.slotDepth, rails[0].slots, -rails[0].x0);
+    // Custom-thickness rails are one piece each from their own stock; otherwise one per ply.
+    for (let n = 0; n < rails.length * railPlies; n++) {
       parts.push({ key: key++, kind: 'rail', label: `R${n + 1}`, length, width: r.width, outline });
     }
   }
@@ -403,7 +456,7 @@ export function buildMountingParts(d: Design, asm: Assembly): MountingParts {
   const supportGroups = supportParts.map((p) => ({ h: stock.kind === 'plank' ? stock.sheet.height : Math.ceil(p.width + 3), ribs: [p] }));
   const groups = [
     { h: barWidth ?? 0, ribs: parts.filter((p) => p.kind === 'bar') },
-    { h: railSize ? railSize[1] : 0, ribs: parts.filter((p) => p.kind === 'rail') },
+    { h: railSize ? railSize[1] : 0, ribs: customRails(d) ? [] : parts.filter((p) => p.kind === 'rail') },
     ...(own ? [] : supportGroups),
   ].filter((g) => g.ribs.length);
   const packed = packBlanks(groups, { width: d.sheet.width, height: d.sheet.length }, d.kerf);
@@ -412,7 +465,8 @@ export function buildMountingParts(d: Design, asm: Assembly): MountingParts {
   return {
     parts,
     bars: bars.length * layers,
-    rails: rails.length * layers,
+    rails: rails.length * railPlies,
+    railStock: rails.length && customRails(d) ? railThickness(d) : null,
     supports: supports.length,
     barWidth,
     barLengths,
@@ -432,7 +486,8 @@ export function validateMounting(d: Design, asm: Assembly): Issue[] {
   const floor = reliefFloor(asm);
   const f = (v: number) => v.toFixed(0);
 
-  if ((m.spacers || m.rails.enabled) && h > floor) {
+  const comb = m.rails.enabled && m.rails.style !== 'flat';
+  if ((m.spacers || comb) && h > floor) {
     issues.push({
       severity: 'error',
       message: `Back band is ${f(h)} mm tall (${m.layers} ply) but the relief is only ${f(floor)} mm at its shallowest, so the bars/rails would show past the strip fronts. Use fewer plies.`,
@@ -456,7 +511,30 @@ export function validateMounting(d: Design, asm: Assembly): Issue[] {
       }
     }
   }
-  if (m.rails.enabled) {
+  if (flatRails(d)) {
+    const r = m.rails;
+    const span = asm.bounds.max[1] - asm.bounds.min[1];
+    if (r.inset < r.width / 2 || r.inset > span / 2 - r.width / 2) {
+      issues.push({ severity: 'error', message: `Flat rail inset ${f(r.inset)} mm puts a rail past the strip ends or on top of the other one. Use ${f(r.width / 2)} to ${f(span / 2 - r.width / 2)} mm.` });
+    } else {
+      flatRailFit(asm, d).forEach((fit, i) => {
+        const where = i === 0 ? 'bottom' : 'top';
+        if (fit.spread > 0.5) {
+          issues.push({
+            severity: 'warning',
+            message: `The strip backs over the ${where} flat rail differ by ${fit.spread.toFixed(1)} mm, so some strips will not touch it. Use Flat back alignment or comb rails.`,
+          });
+        }
+        if (fit.behind > railThickness(d) + 0.5) {
+          issues.push({
+            severity: 'warning',
+            message: `Strip backs reach ${f(fit.behind)} mm behind the ${where} rail's glue face, more than the ${f(railThickness(d))} mm rail, so they would hit the wall and rock. Use thicker rails, lower the amplitude, or use Flat back alignment.`,
+          });
+        }
+      });
+    }
+  }
+  if (comb) {
     const r = m.rails;
     if (r.slotDepth >= r.width) {
       issues.push({ severity: 'error', message: 'Rail slots are as deep as the rail is wide, so the rail would fall apart. Make the rail wider or the slots shallower.' });
@@ -491,7 +569,7 @@ export function validateMounting(d: Design, asm: Assembly): Issue[] {
           });
         }
       }
-      if (m.rails.enabled && s.inset < m.rails.slotDepth + t / 2) {
+      if (comb && s.inset < m.rails.slotDepth + t / 2) {
         issues.push({ severity: 'error', message: 'Supports and rails overlap at the strip ends. Move the supports further in or make the rail slots shallower.' });
       }
     }

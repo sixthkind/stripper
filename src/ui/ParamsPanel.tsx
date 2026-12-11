@@ -1,4 +1,5 @@
 import { ModelInput } from './ModelInput';
+import { flatRails, restsOnBack } from '../core/flatRails';
 import { useStore } from '../state/store';
 import type { CutPlan } from '../core/types';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
@@ -103,8 +104,8 @@ export function ParamsPanel({ plan, plate, assembly }: { plan: CutPlan; plate: P
           </p>
         ) : (
           <label className="check" title="Tilt each strip slightly into the pose it settles in when laid back-down on a flat board: two contact points with its weight balanced between them. The whole back then sits on one plane, ready to mount on a board.">
-            <input type="checkbox" checked={d.restOnBack} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
-            Rest on back (flat for board mounting)
+            <input type="checkbox" checked={restsOnBack(d)} disabled={flatRails(d)} onChange={(e) => s.update({ restOnBack: e.target.checked })} />
+            Rest on back (flat for board mounting){flatRails(d) ? ': off, flat rails hold the strips' : ''}
           </label>
         )}
         <label className="check">

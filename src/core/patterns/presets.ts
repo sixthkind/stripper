@@ -13,6 +13,8 @@ export interface PatternPoint {
   s: number;
   /** Position across the pattern width, 0..1 (may fall outside with gaps in sheet mode). */
   u: number;
+  /** Position across the whole piece, 0..1 from the first cut to the last, for the side taper. Defaults to `u`. */
+  edge?: number;
 }
 
 export interface PresetContext {
@@ -64,6 +66,8 @@ export const DEFAULT_PRESET_PARAMS: PresetParams = {
   warp: 1.2,
   count: 5,
   taper: false,
+  taperStrength: 1,
+  taperStart: 0.5,
 };
 
 /** Triangle wave in [-1, 1] with period 1. */
@@ -313,6 +317,13 @@ export function presetDisplacement(
     default:
       d = 0;
   }
-  if (p.taper) d *= Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  if (p.taper) {
+    const k = Math.min(1, Math.max(0, p.taperStrength ?? 1));
+    // Full strength inside the taper start, then a quarter sine down to the side (0.5 = the old sin(pi u)).
+    const w = Math.min(0.5, Math.max(0.01, p.taperStart ?? 0.5));
+    const across = pt.edge ?? u;
+    const edge = Math.min(1, Math.max(0, Math.min(across, 1 - across) / w));
+    d *= 1 - k * (1 - Math.sin((Math.PI / 2) * edge));
+  }
   return d;
 }

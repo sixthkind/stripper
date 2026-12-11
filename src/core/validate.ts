@@ -1,6 +1,7 @@
 import { autoRamp, logoField, usesSpans } from './patterns/logo';
 import { cutPattern, modelSmoothing } from './patterns/model';
 import type { CutPlan, Design } from './types';
+import { restsOnBack } from './flatRails';
 import type { AssembledStrip, Assembly } from './assembly';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -137,7 +138,7 @@ export function isRocking(s: AssembledStrip, asm: Assembly): boolean {
  */
 export function validateAssembly(d: Design, asm: Assembly): Issue[] {
   const issues: Issue[] = [];
-  if (d.alignment !== 'sheet' || !d.restOnBack) return issues;
+  if (!restsOnBack(d)) return issues;
   for (const s of asm.strips) {
     if (!s.contactsAlong || !isRocking(s, asm)) continue;
     const [a, b] = s.contactsAlong;

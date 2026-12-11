@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { defaultDesign } from './defaults';
 import { buildCutPlan } from './cuts';
 import { assemble } from './assembly';
-import { bandHeight, buildMountingParts, mountingMethod, mountingSheets, withMountingMethod, buildSupports, MIN_GROOVE, MIN_WEB, supportStock, glueCoverage, mountingBounds, railBoxes, reliefFloor, spacerBoxes, validateMounting } from './mounting';
+import { flatRailFit, bandHeight, buildMountingParts, mountingMethod, mountingSheets, withMountingMethod, buildSupports, MIN_GROOVE, MIN_WEB, supportStock, glueCoverage, mountingBounds, railBoxes, reliefFloor, spacerBoxes, validateMounting } from './mounting';
 import { parseDesign } from '../export/project';
+import { buildTemplate } from '../export/template';
+import { restsOnBack } from './flatRails';
 import { buildPartsTemplate } from '../export/mountingParts';
 import { templateToSvg } from '../export/svg';
 import { buildTiledPdf } from '../export/pdfTiled';
@@ -12,7 +14,7 @@ import type { Design } from './types';
 function setup(patch: Partial<Design> = {}, mounting: Partial<Design['mounting']> = {}) {
   const base = defaultDesign();
   const d: Design = { ...base, alignment: 'back', ...patch, mounting: { ...base.mounting, ...mounting } };
-  const asm = assemble(buildCutPlan(d), d.alignment, { restOnBack: d.restOnBack });
+  const asm = assemble(buildCutPlan(d), d.alignment, { restOnBack: restsOnBack(d) });
   return { d, asm };
 }
 
@@ -74,6 +76,130 @@ describe('rails', () => {
     expect(Math.max(...xs)).toBeCloseTo(mp.parts[0].length);
     // every slot floor sits slotDepth below the top edge
     expect(outline.filter((p) => Math.abs(p[1] - (d.mounting.rails.width - d.mounting.rails.slotDepth)) < 1e-9)).toHaveLength(asm.strips.length * 2);
+  });
+});
+
+describe('flat rails', () => {
+  const flat = (patch: Partial<Design> = {}, rails: Partial<Design['mounting']['rails']> = {}) =>
+    setup({ alignment: 'sheet', ...patch }, { spacers: false, rails: { ...defaultDesign().mounting.rails, enabled: true, style: 'flat', ...rails } });
+
+  it('flatten the pattern over each rail so every strip back touches it on one plane', () => {
+    const { d, asm } = flat();
+    expect(restsOnBack(d)).toBe(false);
+    const fits = flatRailFit(asm, d);
+    expect(fits).toHaveLength(2);
+    for (const fit of fits) {
+      expect(fit.spread).toBeLessThan(0.01);
+      expect(fit.y1 - fit.y0).toBeCloseTo(d.mounting.rails.width);
+    }
+    expect(fits[0].y0 + d.mounting.rails.width / 2).toBeCloseTo(d.mounting.rails.inset);
+    // The front relief is flat there too, but not elsewhere.
+    const mid = asm.strips.map((s) => s.zFront[Math.floor(s.zFront.length / 2)]);
+    expect(Math.max(...mid) - Math.min(...mid)).toBeGreaterThan(1);
+    expect(validateMounting(d, asm).filter((i) => i.severity !== 'info')).toEqual([]);
+  });
+
+  it('leave the cuts alone without flat rails or with flat back alignment', () => {
+    const plain = buildCutPlan({ ...defaultDesign() });
+    const comb = flat({}, { style: 'comb' });
+    expect(buildCutPlan(comb.d).cuts).toEqual(plain.cuts);
+    const back = flat({ alignment: 'back' });
+    expect(buildCutPlan(back.d).cuts).toEqual(buildCutPlan({ ...back.d, mounting: defaultDesign().mounting }).cuts);
+    expect(flatRailFit(back.asm, back.d).every((f) => f.spread < 0.01)).toBe(true);
+  });
+
+  it('flatten heightmap strips too', () => {
+    const base = defaultDesign();
+    const img = { w: 4, h: 4, data: Array.from({ length: 16 }, (_, i) => ((i * 37) % 256) / 255), name: 'test' };
+    const { d, asm } = flat({ pattern: { ...base.pattern, kind: 'heightmap', heightmap: img, image: { ...base.pattern.image, mode: 'grayscale' } } as Design['pattern'] }, { inset: 60 });
+    for (const fit of flatRailFit(asm, d)) expect(fit.spread).toBeLessThan(0.01);
+  });
+
+  it('sit behind the strips as plain bars and are cut as rectangles', () => {
+    const { d, asm } = flat();
+    const fits = flatRailFit(asm, d);
+    const boxes = railBoxes(asm, d);
+    expect(boxes).toHaveLength(2);
+    boxes.forEach((b, i) => {
+      expect(b.slots).toEqual([]);
+      expect(b.z1).toBeCloseTo(fits[i].plane);
+      expect(b.z1 - b.z0).toBeCloseTo(bandHeight(d));
+    });
+    expect(mountingBounds(asm, d).min[2]).toBeCloseTo(boxes[0].z0);
+    const mp = buildMountingParts(d, asm);
+    expect(mp.rails).toBe(2);
+    expect(mp.parts[0].outline).toHaveLength(4);
+    const svg = templateToSvg(buildPartsTemplate(d, asm, { fills: false }), { trueScale: true });
+    expect(svg).toContain('Flat rails');
+    const strips = buildTemplate(d, buildCutPlan(d), { fills: false, kerfLines: false });
+    expect(strips.prims.filter((p) => p.k === 'text' && p.text === 'R')).toHaveLength(4);
+  });
+
+  it('stop spacer bars short of the rails', () => {
+    const { d, asm } = flat({}, {});
+    const withBars = { ...d, mounting: { ...d.mounting, spacers: true } };
+    const fits = flatRailFit(asm, withBars);
+    for (const b of spacerBoxes(asm, withBars)) for (const f of fits) expect(b.y1 <= f.y0 || b.y0 >= f.y1).toBe(true);
+  });
+
+  it('flag a rail inset off the strips', () => {
+    const bad = flat({}, { inset: 5 });
+    expect(validateMounting(bad.d, bad.asm).some((i) => i.severity === 'error' && /inset/.test(i.message))).toBe(true);
+  });
+
+  it('bend the strips back over the rails so the rails sit flush with the rearmost back', () => {
+    const base = defaultDesign();
+    const img = { w: 4, h: 4, data: Array.from({ length: 16 }, (_, i) => ((i * 37) % 256) / 255), name: 'test' };
+    const deep = { amplitude: 40, minRadius: 1, sheet: { ...base.sheet, thickness: 6 } };
+    const cases: Partial<Design>[] = [
+      deep,
+      { ...deep, straightEdges: true },
+      { ...deep, alignment: 'front' },
+      { ...deep, alignment: 'center' },
+      { ...deep, amplitude: 10, pattern: { ...base.pattern, kind: 'heightmap', heightmap: img, image: { ...base.pattern.image, mode: 'grayscale' } } as Design['pattern'] },
+    ];
+    for (const patch of cases) {
+      const { d, asm } = flat(patch, { inset: 60 });
+      const plan = buildCutPlan(d);
+      expect(plan.railOffset ?? 0).toBeGreaterThan(1);
+      const rear = Math.min(...asm.strips.flatMap((s) => s.zBack));
+      for (const r of railBoxes(asm, d)) expect(r.z0).toBeCloseTo(rear, 1);
+      for (const fit of flatRailFit(asm, d)) expect(fit.spread).toBeLessThan(0.05);
+      expect(validateMounting(d, asm).filter((i) => i.severity !== 'info')).toEqual([]);
+      expect(plan.layout.requiredSheetWidth).toBeGreaterThanOrEqual(Math.max(...plan.cuts.flatMap((c) => c.x)) - 0.01);
+    }
+  });
+
+  it('take a set thickness from their own stock instead of plies', () => {
+    const plies = flat({ amplitude: 40, minRadius: 1 }, { inset: 60 });
+    const set = flat({ amplitude: 40, minRadius: 1 }, { inset: 60, thicknessBy: 'custom', thickness: 30 });
+    const rear = Math.min(...set.asm.strips.flatMap((s) => s.zBack));
+    for (const r of railBoxes(set.asm, set.d)) {
+      expect(r.z1 - r.z0).toBeCloseTo(30);
+      expect(r.z0).toBeCloseTo(rear, 1);
+    }
+    // A thicker rail needs less bend.
+    expect(buildCutPlan(set.d).railOffset!).toBeCloseTo(buildCutPlan(plies.d).railOffset! - (30 - plies.d.sheet.thickness), 1);
+    const mp = buildMountingParts(set.d, set.asm);
+    expect(mp.rails).toBe(2);
+    expect(mp.railStock).toBe(30);
+    expect(mp.placements.some((p) => p.rib.kind === 'rail')).toBe(false);
+    expect(templateToSvg(buildPartsTemplate(set.d, set.asm, { fills: false }), { trueScale: true })).toContain('thick stock');
+    // Plies still set the spacer bars.
+    expect(bandHeight(set.d)).toBeCloseTo(set.d.sheet.thickness);
+  });
+
+  it('need no bend when the rail is thicker than the relief behind it', () => {
+    const { d, asm } = flat({ amplitude: 5 });
+    expect(buildCutPlan(d).railOffset).toBeUndefined();
+    const rear = Math.min(...asm.strips.flatMap((s) => s.zBack));
+    for (const r of railBoxes(asm, d)) expect(r.z0).toBeLessThanOrEqual(rear + 1e-6);
+  });
+
+  it('load old files as comb rails', () => {
+    const d = parseDesign(JSON.stringify({ design: { mounting: { rails: { enabled: true, width: 25 } } } }));
+    expect(d.mounting.rails.style).toBe('comb');
+    expect(d.mounting.rails.inset).toBe(defaultDesign().mounting.rails.inset);
   });
 });
 

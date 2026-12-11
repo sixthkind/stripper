@@ -1,7 +1,8 @@
 import { useStore } from '../state/store';
 import type { Assembly } from '../core/assembly';
 import { bandHeight, buildMountingParts, buildSupports, mountingMethod, reliefFloor, withMountingMethod, type MountingMethod } from '../core/mounting';
-import type { Design, SupportStock } from '../core/types';
+import type { Design, RailStyle, SupportStock } from '../core/types';
+import { flatEase, railThickness } from '../core/flatRails';
 import { fmtLen, NumberField, Segmented, Select } from './fields';
 import { Group, Sub } from './Section';
 
@@ -16,7 +17,7 @@ const PLANKS = [
 
 const METHOD_HINT: Record<MountingMethod, string> = {
   screw: 'Glue each strip to a board and screw it from behind. The Mounting view shows the board with its drill points.',
-  rails: 'The strip ends sit in slotted rails at the top and bottom; fix the rails to the wall or board. No drill points in the strips.',
+  rails: 'Rails across the top and bottom hold the strips; fix the rails to the wall or board. No drill points in the strips.',
   supports: 'Two cross pieces on edge follow the strip backs, with a groove for each strip. Suits curved backs. No drill points in the strips.',
 };
 
@@ -68,12 +69,54 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
       )}
       {method === 'rails' && (
         <Group>
-          {!m.spacers && bandField}
-          {d.alignment !== 'back' && <p className="hint">Rails suit Flat back alignment. For curved backs, use profiled supports.</p>}
+          <Segmented<RailStyle>
+            value={m.rails.style}
+            onChange={(style) => setRails({ style })}
+            options={[
+              { value: 'comb', label: 'Slotted (comb)' },
+              { value: 'flat', label: 'Flat' },
+            ]}
+          />
+          {m.rails.style === 'comb' ? (
+            <>
+              <p className="hint">The strip ends sit in a slot each, in rails past the top and bottom ends.</p>
+              {!m.spacers && bandField}
+              {d.alignment !== 'back' && <p className="hint">Slotted rails suit Flat back alignment. For curved backs, use flat rails or profiled supports.</p>}
+            </>
+          ) : (
+            <>
+              <p className="hint">
+                {d.alignment === 'back'
+                  ? 'Plain flat bars glued across the strip backs. With Flat back alignment every back is already straight, so the pattern is unchanged.'
+                  : `Plain flat bars glued across the strip backs and fixed to the wall. The pattern goes flat over each rail (easing back in over at least ${fmtLen(flatEase(d), units)}) so every strip back touches it for gluing, and bends back if needed so the rails sit flush with the deepest point of the back.`}
+              </p>
+              <span className="field-label">Rail thickness</span>
+              <Segmented<'plies' | 'custom'>
+                value={m.rails.thicknessBy}
+                onChange={(thicknessBy) => setRails({ thicknessBy })}
+                options={[
+                  { value: 'plies', label: 'Plies of the sheet' },
+                  { value: 'custom', label: 'Set thickness' },
+                ]}
+              />
+              {m.rails.thicknessBy === 'custom' ? (
+                <NumberField label="Rail thickness" value={m.rails.thickness} min={3} max={100} step={0.5} slider length units={units} onChange={(thickness) => setRails({ thickness })} hint="Cut from your own board or plank of this thickness, not from the strip sheet" />
+              ) : m.spacers ? (
+                <p className="hint">Rail is {fmtLen(railThickness(d), units)} thick: the plies in the back band, set under the spacer bars.</p>
+              ) : (
+                <NumberField label="Plies per rail" value={m.layers} min={1} max={6} step={1} slider onChange={(layers) => set({ layers: Math.max(1, Math.round(layers)) })} hint={`Rail is ${fmtLen(bandHeight(d), units)} thick. Shared with the spacer bars.`} />
+              )}
+              <NumberField label="Rail distance from ends" value={m.rails.inset} min={10} max={300} step={1} slider length units={units} onChange={(inset) => setRails({ inset })} hint="From each strip end to the rail's centre line" />
+            </>
+          )}
           <NumberField label="Rail width" value={m.rails.width} min={10} max={100} step={1} slider length units={units} onChange={(width) => setRails({ width })} />
-          <NumberField label="Slot depth" value={m.rails.slotDepth} min={3} max={60} step={1} slider length units={units} onChange={(slotDepth) => setRails({ slotDepth })} />
+          {m.rails.style === 'comb' && (
+            <NumberField label="Slot depth" value={m.rails.slotDepth} min={3} max={60} step={1} slider length units={units} onChange={(slotDepth) => setRails({ slotDepth })} />
+          )}
           <Sub title="Fit & overhang">
-            <NumberField label="Slot clearance" value={m.rails.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setRails({ clearance })} />
+            {m.rails.style === 'comb' && (
+              <NumberField label="Slot clearance" value={m.rails.clearance} min={0} max={3} step={0.1} length units={units} onChange={(clearance) => setRails({ clearance })} />
+            )}
             <NumberField label="Rail overhang" value={m.rails.overhang} min={0} max={100} step={1} slider length units={units} onChange={(overhang) => setRails({ overhang })} />
           </Sub>
         </Group>
@@ -150,6 +193,7 @@ export function MountingPanel({ assembly }: { assembly: Assembly }) {
               <dt>Rails</dt>
               <dd>
                 {mp.rails} × {fmtLen(mp.railSize[0], units)} × {fmtLen(mp.railSize[1], units)}
+                {m.rails.style === 'flat' && ` × ${fmtLen(railThickness(d), units)}`}
               </dd>
             </>
           )}

@@ -33,7 +33,14 @@ export function buildPartsTemplate(d: Design, asm: Assembly, opts: { fills: bool
       `${step++}. Bars: rip strips ${fp(mp.barWidth)} wide from the sheet (one fence setting), then crosscut: ${lengths}. ${layers > 1 ? `Stack ${layers} per spot (${f(bandHeight(d))} tall), glued face to face.` : ''}`,
     );
   }
-  if (mp.railSize) {
+  const flat = r.style === 'flat';
+  if (mp.railSize && flat) {
+    lines.push(
+      mp.railStock
+        ? `${step++}. Flat rails: cut ${mp.rails} pieces ${f(mp.railSize[0])} x ${f(mp.railSize[1])} from ${fp(mp.railStock)} thick stock (a board or plank; not drawn on this sheet, no slots).`
+        : `${step++}. Flat rails: cut ${mp.rails} blanks ${f(mp.railSize[0])} x ${f(mp.railSize[1])} (no slots).${layers > 1 ? ` Glue ${layers} blanks face to face per rail.` : ''}`,
+    );
+  } else if (mp.railSize) {
     lines.push(
       `${step++}. Rails: cut ${mp.rails} blanks ${f(mp.railSize[0])} x ${f(mp.railSize[1])}. Cut each slot ${fp(t + r.clearance)} wide, ${f(r.slotDepth)} deep. Glue ${layers} blanks per rail with the slots lined up.`,
     );
@@ -49,7 +56,11 @@ export function buildPartsTemplate(d: Design, asm: Assembly, opts: { fills: bool
   if (mp.barWidth) {
     lines.push(`${step++}. Glue-up: lay strip, bar, strip, bar... in number order with the backs down, then clamp across. Wipe squeeze-out from the gaps.`);
   }
-  if (mp.railSize) {
+  if (mp.railSize && flat) {
+    lines.push(
+      `${step++}. Rails: lay the strips face down in number order, spaced and square. Mark the rail lines (R) from the strip template across the backs, ${f(r.inset)} from each end to the rail centre; the backs are flat there. Glue and clamp a rail on each pair of lines. The rail backs are flush with the deepest point of the strips, so the piece sits flat when the rails are fixed to the wall or board.`,
+    );
+  } else if (mp.railSize) {
     lines.push(`${step++}. Rails: with glue in the slots, drop the strip ends in (${f(r.slotDepth)} of strip inside), check square and clamp.`);
   }
   if (!mp.parts.length) lines.push('No spacer bars, rails or supports are switched on.');

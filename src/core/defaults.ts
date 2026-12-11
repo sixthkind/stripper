@@ -18,7 +18,7 @@ export function defaultMounting(): Mounting {
   return {
     layers: 1,
     spacers: true,
-    rails: { enabled: false, width: 30, slotDepth: 12, clearance: 0.5, overhang: 15 },
+    rails: { enabled: false, style: 'comb', inset: 40, thicknessBy: 'plies', thickness: 19, width: 30, slotDepth: 12, clearance: 0.5, overhang: 15 },
     supports: {
       enabled: false,
       inset: 60,

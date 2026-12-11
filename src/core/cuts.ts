@@ -4,6 +4,8 @@ import { presetDisplacement, type PatternPoint } from './patterns/presets';
 import { keyframeDisplacement } from './patterns/keyframes';
 import { imageHeight, logoField, stripKeep, stripSpans, type WaveFn } from './patterns/logo';
 import { nestPieces } from './pieceNest';
+import { flatWeight, railThickness } from './flatRails';
+import { assemble } from './assembly';
 import type { Cut, CutPlan, Design, Strip } from './types';
 
 /**
@@ -14,10 +16,44 @@ import type { Cut, CutPlan, Design, Strip } from './types';
  * instead define each strip's width and the cuts are found by accumulating widths.
  */
 export function buildCutPlan(d: Design): CutPlan {
-  if (d.alignment === 'sheet') return buildSharedPlan(d);
+  let plan = buildPlan(d, 0);
+  // Flat rails mount to the wall, so their back must be level with the rearmost strip back.
+  // Where the rails are too thin for that, bend the strips back over the rails by the shortfall
+  // and rebuild. Bending only moves the flat bands, never the rearmost point, so one pass usually settles it.
+  let offset = 0;
+  for (let k = 0; k < 4; k++) {
+    const short = railShortfall(d, plan);
+    if (short <= 0.01) break;
+    offset += short;
+    plan = buildPlan(d, offset);
+  }
+  if (offset > 0) plan.railOffset = offset;
+  return plan;
+}
+
+/** How far the flat rails' back face sits in front of the rearmost strip back (0 = flush or behind it). */
+function railShortfall(d: Design, plan: CutPlan): number {
+  const fw = flatWeight(d, plan.layout.sheetLength);
+  if (!fw || plan.strips.some((s) => s.spans)) return 0;
+  const asm = assemble(plan, d.alignment);
+  const flat = plan.ys.map((y) => fw(y) >= 1);
+  let rear = Infinity;
+  let plane = Infinity;
+  for (const s of asm.strips) {
+    s.zBack.forEach((z, j) => {
+      rear = Math.min(rear, z);
+      if (flat[j]) plane = Math.min(plane, z);
+    });
+  }
+  return isFinite(plane) ? plane - railThickness(d) - rear : 0;
+}
+
+/** The cut plan, with the flat rail bands pushed back by `offset` mm. */
+function buildPlan(d: Design, offset: number): CutPlan {
+  if (d.alignment === 'sheet') return buildSharedPlan(d, undefined, offset);
   // Flat back / front / centred: each strip needs a straight datum edge, so strips can't share
   // cuts. Cut every strip as its own blank. In sheet mode, use as many as fit across the sheet.
-  let plan = separateStrips(d, buildSharedPlan(d));
+  let plan = separateStrips(d, buildSharedPlan(d), offset);
   // Cut-short strips are packed as pieces below, so the full-length blanks need not fit across the sheet.
   const cutShort = plan.strips.some((s) => s.spans);
   if (d.dimMode === 'sheet' && !cutShort) {
@@ -25,7 +61,7 @@ export function buildCutPlan(d: Design): CutPlan {
       const n = plan.layout.stripCount;
       const avg = plan.layout.requiredSheetWidth / n;
       const next = Math.min(n - 1, Math.max(1, Math.floor(plan.layout.sheetWidth / avg)));
-      plan = separateStrips(d, buildSharedPlan(d, next));
+      plan = separateStrips(d, buildSharedPlan(d, next), offset);
     }
   }
   if (cutShort) {
@@ -43,14 +79,18 @@ export function buildCutPlan(d: Design): CutPlan {
  * (so the relief is identical) but is placed with a straight datum edge: the back edge for
  * 'back', the front edge for 'front', or the centreline for 'center'.
  */
-function separateStrips(d: Design, base: CutPlan): CutPlan {
+function separateStrips(d: Design, base: CutPlan, offset = 0): CutPlan {
   const k = d.kerf;
+  // Flat rails: the back is bent back by `offset` over the rails; the datum edge stays straight.
+  const fw = flatWeight(d, base.layout.sheetLength, offset);
+  const bend = base.ys.map((y) => (fw && offset > 0 ? fw(y) * offset : 0));
   const cuts: Cut[] = [];
   const strips: Strip[] = [];
   const nominalFront: number[] = [];
   let o = k; // left edge of the current blank
   for (const s of base.strips) {
-    const w = s.back.map((b, j) => b - s.front[j]);
+    // Centred strips are assembled on their width's centre line, so they widen both ways.
+    const w = s.back.map((b, j) => b - s.front[j] + (d.alignment === 'center' ? 2 : 1) * bend[j]);
     const wm = Math.max(...w);
     let front: number[];
     let back: number[];
@@ -77,7 +117,7 @@ function separateStrips(d: Design, base: CutPlan): CutPlan {
   return { layout, ys: base.ys, cuts, strips, nominalFront };
 }
 
-function buildSharedPlan(d: Design, count?: number): CutPlan {
+function buildSharedPlan(d: Design, count?: number, offset = 0): CutPlan {
   const layout = { ...resolveLayout(d, count) };
   const n = layout.stripCount;
   const L = layout.sheetLength;
@@ -88,6 +128,11 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
   const ys = Array.from({ length: M }, (_, j) => (j / (M - 1)) * L);
   const vs = ys.map((y) => (L > 0 ? y / L : 0));
   const at = patternMapping(layout);
+  // Flat rails: 1 where the pattern is flattened to its neutral level, easing to 0.
+  const fw = flatWeight(d, L, offset);
+  const keep = ys.map((y) => (fw ? 1 - fw(y) : 1));
+  // Shared cuts: move both edges of every strip back by `offset` over the rails (cuts sit further along x).
+  const bend = keep.map((v) => (1 - v) * offset);
 
   const cuts: Cut[] = [];
   const strips: Strip[] = [];
@@ -109,10 +154,11 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
     cuts.push({ x: front.slice(), kerf: 0 });
     for (let i = 0; i < n; i++) {
       const xc = i * step + t / 2;
-      const back = front.map((f, j) => f + p + A * (2 * hAt(xc, ys[j]) - 1));
+      // The first front is the factory edge, so strip 0 widens to bend its back; the rest follow.
+      const back = front.map((f, j) => f + p + A * keep[j] * (2 * hAt(xc, ys[j]) - 1) + (i === 0 ? bend[j] : 0));
       const strip: Strip = { index: i, front, back };
-      const keep = field ? stripKeep(cutPat, field, i * step, i * step + t) : null;
-      if (keep) strip.spans = stripSpans(keep, ys, 2 * t, k).spans;
+      const kept = field ? stripKeep(cutPat, field, i * step, i * step + t) : null;
+      if (kept) strip.spans = stripSpans(kept, ys, 2 * t, k).spans;
       strips.push(strip);
       nominalFront.push(i * (p + k));
       cuts.push({ x: back.map((b) => b + k / 2), kerf: k });
@@ -138,12 +184,13 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
     for (let i = 0; i <= n; i++) {
       const isEdge = d.straightEdges && (i === 0 || i === n);
       if (isEdge) {
-        const x = i === 0 ? 0 : straightEnd;
+        // The far factory edge stays straight; it moves out by the whole offset so the last strip's back stays on the rail plane.
+        const x = i === 0 ? 0 : straightEnd + offset;
         cuts.push({ x: ys.map(() => x), kerf: 0 });
       } else {
         const base = m + i * (p + k) - k / 2;
         const pt = at(i, 0);
-        cuts.push({ x: vs.map((v) => base + A * disp(pt, v)), kerf: k });
+        cuts.push({ x: vs.map((v, j) => base + A * keep[j] * disp(pt, v) + bend[j]), kerf: k });
       }
     }
     for (let i = 0; i < n; i++) {
@@ -155,6 +202,11 @@ function buildSharedPlan(d: Design, count?: number): CutPlan {
         back: b.x.map((x) => x - b.kerf / 2),
       });
       nominalFront.push(m + i * (p + k));
+    }
+    // Bending back over the rails moves the cuts up to `offset` further across the sheet.
+    if (offset > 0) {
+      layout.requiredSheetWidth += offset;
+      if (d.dimMode === 'finished') layout.sheetWidth = Math.max(layout.sheetWidth, layout.requiredSheetWidth);
     }
   }
 
@@ -179,9 +231,11 @@ export function patternMapping(layout: CutPlan['layout']): (i: number, frac: num
   const t = layout.thickness;
   const pitch = t + layout.gap;
   const offset = (layout.finishedWidth - layout.patternWidth) / 2;
+  // The taper runs over the whole piece, outer cut to outer cut, even where gaps put u past 0..1.
+  const span = layout.stripCount * pitch;
   return (i, frac) => {
     const x = i * pitch + frac * t - offset;
-    return { s: x / t, u: layout.patternWidth > 0 ? x / layout.patternWidth : 0 };
+    return { s: x / t, u: layout.patternWidth > 0 ? x / layout.patternWidth : 0, edge: span > 0 ? (i * pitch + frac * t) / span : 0 };
   };
 }
 

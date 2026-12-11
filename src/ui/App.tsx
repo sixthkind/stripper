@@ -4,6 +4,7 @@ import { buildCutPlan } from '../core/cuts';
 import { assemble } from '../core/assembly';
 import { validate, validateAssembly } from '../core/validate';
 import { plateBox } from '../core/backplate';
+import { restsOnBack } from '../core/flatRails';
 import { buildSupports, mountingBounds, mountingSheets, railBoxes, spacerBoxes, validateMounting } from '../core/mounting';
 import { buildPartsTemplate } from '../export/mountingParts';
 import { WOODS } from '../core/wood';
@@ -81,8 +82,8 @@ function StripApp() {
 
   const plan = useMemo(() => buildCutPlan(design), [design]);
   const assembly = useMemo(
-    () => assemble(plan, design.alignment, { restOnBack: design.restOnBack }),
-    [plan, design.alignment, design.restOnBack],
+    () => assemble(plan, design.alignment, { restOnBack: restsOnBack(design) }),
+    [plan, design],
   );
 
   const parts = useMemo(() => [...spacerBoxes(assembly, design), ...railBoxes(assembly, design)], [assembly, design]);

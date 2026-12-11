@@ -16,6 +16,8 @@ export const PARAM_META: Record<ParamKey, { label: string; min: number; max: num
   roughness: { label: 'Roughness', min: 0.1, max: 0.9, step: 0.01, hint: 'How strong each finer layer is' },
   warp: { label: 'Flow / warp', min: 0, max: 4, step: 0.05, hint: 'Bends the noise into swirling, flowing ribbons' },
   count: { label: 'Count', min: 1, max: 12, step: 1, hint: 'How many' },
+  taperStart: { label: 'Taper starts at', min: 0.02, max: 0.5, step: 0.01, hint: 'How far in from each side the taper begins, as a fraction of the width: 0.5 = from the centre, smaller = only near the sides' },
+  taperStrength: { label: 'Taper strength', min: 0, max: 1, step: 0.01, hint: '0 = no taper, 1 = the pattern fades to flat at the sides' },
 };
 
 export const PRESET_PARAMS: Record<PresetName, ParamKey[]> = {
@@ -133,6 +135,20 @@ export function PresetFields({ pattern, onPattern, onParams, labels }: Props) {
         <input type="checkbox" checked={pattern.params.taper} onChange={(e) => onParams({ taper: e.target.checked })} />
         Taper towards the sides
       </label>
+      {pattern.params.taper &&
+        (['taperStart', 'taperStrength'] as const).map((key) => (
+          <NumberField
+            key={key}
+            label={PARAM_META[key].label}
+            hint={PARAM_META[key].hint}
+            value={pattern.params[key]}
+            min={PARAM_META[key].min}
+            max={PARAM_META[key].max}
+            step={PARAM_META[key].step}
+            slider
+            onChange={(v) => onParams({ [key]: v })}
+          />
+        ))}
     </>
   );
 }
