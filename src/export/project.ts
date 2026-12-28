@@ -43,6 +43,7 @@ export function parseDesign(text: string): Design {
       ...base.grid,
       ...(src.grid ?? {}),
       sheet: { ...base.grid.sheet, ...(src.grid?.sheet ?? {}) },
+      fromSheet: { ...base.grid.fromSheet, ...(src.grid?.fromSheet ?? {}) },
       paint: { ...base.grid.paint, ...migratePaint(src.grid?.paint ?? {}) },
       pattern: mergePattern(base.grid.pattern, src.grid?.pattern),
       shelves: Array.isArray(src.grid?.shelves) ? src.grid.shelves.map((sh: object) => ({ ...defaultShelf(base.grid), ...sh })) : base.grid.shelves,

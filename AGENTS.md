@@ -89,6 +89,8 @@ Mounting (`design.mounting`) is in `mounting.ts`: spacer bar boxes, slotted rail
 
 ```
 GridDesign (design.grid)
+  → resolveGridSize gridSize.ts      'From sheet' (sizeBy): fills in width/height/rows/cols, the biggest grid at a
+                                     fixed spacing that nests on fromSheet.sheets sheets; GridApp uses the result
   → buildGridPlan   grid.ts          rib positions, profiles, slots, outlines
   → nestGrid        grid.ts          rectangular blanks shelf-packed onto sheets
   → validateGrid    gridValidate.ts  Issue[]

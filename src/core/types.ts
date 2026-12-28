@@ -303,6 +303,12 @@ export type DesignMode = 'strips' | 'grid' | 'tri' | 'hex' | 'oct' | 'skew' | 'p
  * "Rows" are the horizontal ribs (running along x); "columns" the vertical ones.
  */
 export interface GridDesign {
+  /**
+   * 'finished': width, height, rows and cols as entered. 'sheet': the biggest grid whose blanks
+   * fit on `fromSheet.sheets` sheets at a fixed rib spacing (resolveGridSize fills them in).
+   */
+  sizeBy: 'finished' | 'sheet';
+  fromSheet: GridFromSheet;
   /** Finished outer size of the grid, mm. */
   width: number;
   height: number;
@@ -350,6 +356,21 @@ export interface GridDesign {
   shelves: GridShelf[];
   /** Turns every shelf off (or back on) at once, keeping them for later. */
   shelvesOn: boolean;
+}
+
+/** Settings for sizing a grid from the sheets you have. */
+export interface GridFromSheet {
+  /** Sheets available. */
+  sheets: number;
+  /** Rib spacing across (between vertical ribs) and up (between horizontal ribs), mm. */
+  spacingX: number;
+  spacingY: number;
+  /** Keep a width ÷ height ratio, or fix one side and grow the other. */
+  fit: 'aspect' | 'height' | 'width';
+  /** Width ÷ height, when fit = 'aspect'. */
+  aspect: number;
+  /** Length of the fixed side, mm, when fit = 'height' | 'width'. */
+  side: number;
 }
 
 /**

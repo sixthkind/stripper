@@ -90,6 +90,8 @@ export function defaultPaint(): Paint {
 
 export function defaultGrid(): GridDesign {
   return {
+    sizeBy: 'finished',
+    fromSheet: { sheets: 1, spacingX: 90, spacingY: 90, fit: 'aspect', aspect: 1, side: 800 },
     width: 800,
     height: 800,
     thickness: 12,
